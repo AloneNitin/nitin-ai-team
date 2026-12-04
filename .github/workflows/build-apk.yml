@@ -1,4 +1,4 @@
-name: MYBROWS APK - PURA NAVA
+name: MYBROWS APK - SDK FIX
 
 on:
   workflow_dispatch:
@@ -7,8 +7,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -16,27 +15,28 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Banao MyBrows Project - Pura Nava
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          build-tools: 34.0.0
+
+      - name: Banao Project
         run: |
-          rm -rf app build.gradle settings.gradle gradle
+          rm -rf app build.gradle settings.gradle
           mkdir -p app/src/main/java/com/nitin/mybrows
           mkdir -p app/src/main/res/layout
-          mkdir -p app/src/main/res/values
-          mkdir -p gradle/wrapper
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          cat local.properties
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
-          # 1. settings.gradle - NAVA TAREEKA
           cat > settings.gradle <<'EOF'
-          pluginManagement {
-              repositories { google(); mavenCentral(); gradlePluginPortal() }
-          }
-          dependencyResolutionManagement {
-              repositories { google(); mavenCentral() }
-          }
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
           rootProject.name = "MyBrows"
           include ':app'
           EOF
 
-          # 2. Root build.gradle
           cat > build.gradle <<'EOF'
           plugins {
               id 'com.android.application' version '8.5.2' apply false
@@ -44,86 +44,42 @@ jobs:
           }
           EOF
 
-          # 3. App build.gradle
           cat > app/build.gradle <<'EOF'
-          plugins {
-              id 'com.android.application'
-              id 'org.jetbrains.kotlin.android'
-          }
+          plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
           android {
               namespace 'com.nitin.mybrows'
               compileSdk 34
-              defaultConfig {
-                  applicationId "com.nitin.mybrows"
-                  minSdk 24
-                  targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
-              }
-              buildTypes {
-                  release { minifyEnabled false }
-              }
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
+              defaultConfig { applicationId "com.nitin.mybrows"; minSdk 24; targetSdk 34; versionCode 1; versionName "1.0" }
+              buildTypes { release { minifyEnabled false } }
+              compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
               kotlinOptions { jvmTarget = '17' }
           }
-          dependencies {
-              implementation 'androidx.core:core-ktx:1.12.0'
-              implementation 'androidx.appcompat:appcompat:1.6.1'
-          }
+          dependencies { implementation 'androidx.core:core-ktx:1.12.0'; implementation 'androidx.appcompat:appcompat:1.6.1' }
           EOF
 
-          # 4. Manifest
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
               <application android:label="MyBrows" android:theme="@android:style/Theme.Material.Light.NoActionBar">
                   <activity android:name=".MainActivity" android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
+                      <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
                   </activity>
               </application>
           </manifest>
           EOF
 
-          # 5. Layout - Browser
           cat > app/src/main/res/layout/activity_main.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-              android:orientation="vertical"
-              android:layout_width="match_parent"
-              android:layout_height="match_parent">
-              <LinearLayout
-                  android:orientation="horizontal"
-                  android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:padding="8dp">
-                  <EditText
-                      android:id="@+id/urlBar"
-                      android:layout_width="0dp"
-                      android:layout_weight="1"
-                      android:layout_height="48dp"
-                      android:hint="Search ya URL likho..."
-                      android:padding="10dp"/>
-                  <Button
-                      android:id="@+id/goBtn"
-                      android:layout_width="wrap_content"
-                      android:layout_height="48dp"
-                      android:text="GO"/>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent">
+              <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="8dp">
+                  <EditText android:id="@+id/urlBar" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:hint="Search ya URL likho..." android:padding="10dp"/>
+                  <Button android:id="@+id/goBtn" android:layout_width="wrap_content" android:layout_height="48dp" android:text="GO"/>
               </LinearLayout>
-              <WebView
-                  android:id="@+id/webView"
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"/>
+              <WebView android:id="@+id/webView" android:layout_width="match_parent" android:layout_height="match_parent"/>
           </LinearLayout>
           EOF
 
-          # 6. MainActivity - Chrome Warga
           cat > app/src/main/java/com/nitin/mybrows/MainActivity.kt <<'EOF'
           package com.nitin.mybrows
           import android.os.Bundle
@@ -147,40 +103,18 @@ jobs:
                       var url = urlBar.text.toString().trim()
                       if (url.isEmpty()) return@setOnClickListener
                       if (!url.startsWith("http")) {
-                          if (url.contains(".") && !url.contains(" ")) {
-                              url = "https://" + url
-                          } else {
-                              url = "https://www.google.com/search?q=" + url
-                          }
+                          if (url.contains(".") && !url.contains(" ")) url = "https://" + url
+                          else url = "https://www.google.com/search?q=" + url
                       }
                       webView.loadUrl(url)
                   }
               }
-              override fun onBackPressed() {
-                  val webView: WebView = findViewById(R.id.webView)
-                  if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
-              }
           }
           EOF
 
-          # 7. Gradle Wrapper - 8.7
-          cat > gradle/wrapper/gradle-wrapper.properties <<'EOF'
-          distributionBase=GRADLE_USER_HOME
-          distributionPath=wrapper/dists
-          distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-bin.zip
-          zipStoreBase=GRADLE_USER_HOME
-          zipStorePath=wrapper/dists
-          EOF
-          echo "Project ban gaya!"
-
       - name: Build APK
         run: |
-          chmod +x gradlew || true
-          # Agar gradlew nahi hai, taan banao
-          if [ ! -f gradlew ]; then gradle wrapper --gradle-version 8.7; fi
-          chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
-          echo "=== APK MIL GAYI ==="
+          gradle assembleDebug
           ls -lh app/build/outputs/apk/debug/
 
       - name: Send APK to Telegram
@@ -189,6 +123,4 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          echo "Sending: $APK"
-          curl -s -F chat_id=$TELEGRAM_CHAT_ID -F document=@"$APK" -F caption="MYBROWS APK AA GAYI VEER! 🔥 Install kar le - NITIN AI TEAM" "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendDocument"
-          curl -s -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" -d chat_id=$TELEGRAM_CHAT_ID -d text="MyBrows ban gaya! Upar wali APK download karo!"
+          curl -s -F chat_id=$TELEGRAM_CHAT_ID -F document=@"$APK" -F caption="MYBROWS APK AA GAYI VEER! 🔥" "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendDocument"
