@@ -1,21 +1,72 @@
-name: NITIN AI TEAM
+name: NITIN APP BUILDER
+
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
+    inputs:
+      app_name:
+        description: 'App da Naam? (ex: MyBrows, MyMusic, MyChat)'
+        required: true
+        default: 'MyBrows'
+      app_idea:
+        description: 'Ki App Banana Hai? (ex: Browser with Tabs, Music Player with Playlist)'
+        required: true
+        default: 'Browser with Search Bar and Tabs'
+
 jobs:
-  run-ai-team:
+  build-any-app:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Run AI Team
+      - name: Build Any Native App
         env:
           OPENROUTER_KEY: ${{ secrets.OPENROUTER_KEY }}
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          pip install requests
-          python main.py
+          pip install requests -q
+          python3 -c "
+          import os, requests
+          key = os.environ['OPENROUTER_KEY']
+          bot = os.environ['TELEGRAM_BOT_TOKEN']
+          chat = os.environ['TELEGRAM_CHAT_ID']
+          name = '''${{ github.event.inputs.app_name }}'''
+          idea = '''${{ github.event.inputs.app_idea }}'''
+
+          def ask_ai(model, prompt):
+              try:
+                  r = requests.post('https://openrouter.ai/api/v1/chat/completions',
+                    headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'},
+                    json={'model': model, 'messages': [{'role': 'user', 'content': prompt}]}, timeout=60)
+                  return r.json()['choices'][0]['message']['content']
+              except: return ''
+
+          # 3 AI da dimag
+          p1 = f'Tu Senior Android Developer hai. App: {name}, Idea: {idea}. Native Kotlin + Jetpack Compose ch banani hai. 3 best features dass.'
+          p2 = f'Tu UI Designer hai. App: {name}, Idea: {idea}. Home Screen kive dikhega? Color, Button, Layout dass.'
+          p3 = f'Tu Coder hai. App: {name}, Idea: {idea}. MainActivity.kt da pura Kotlin code de, copy-paste layak.'
+
+          f1 = ask_ai('meta-llama/llama-3.1-8b-instruct', p1)
+          f2 = ask_ai('mistralai/mistral-7b-instruct', p2)
+          f3 = ask_ai('qwen/qwen-2.5-72b-instruct', p3)
+
+          msg = f'''NITIN APP BUILDER - KOI VI APP!
+
+          APP: {name}
+          IDEA: {idea}
+
+          FEATURES (AI 1): {f1[:700]}
+
+          DESIGN (AI 2): {f2[:700]}
+
+          CODE (AI 3): {f3[:1200]}
+
+          ---
+          HOR KI ADD KARNA HAI VEER? 👇
+          Dobara Run kar ke dass:
+          App da Naam + Nava Feature
+          Jive: MyMusic + Dark Mode
+
+          Tu dass, main bana danga!'''
+
+          requests.post(f'https://api.telegram.org/bot{bot}/sendMessage', json={'chat_id': chat, 'text': msg[:3900]})
+          print('APP SENT')
+          "
