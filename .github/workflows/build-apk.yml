@@ -15,21 +15,14 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Banao MyBrows Project
         run: |
           mkdir -p app/src/main/java/com/nitin/mybrows
           mkdir -p app/src/main/res/layout
           mkdir -p app/src/main/res/values
           mkdir -p gradle/wrapper
-
-          # settings.gradle
           echo "include ':app'" > settings.gradle
           echo "rootProject.name='MyBrows'" >> settings.gradle
-
-          # build.gradle root
           cat > build.gradle <<'EOF'
           buildscript {
               repositories { google(); mavenCentral() }
@@ -37,8 +30,6 @@ jobs:
           }
           allprojects { repositories { google(); mavenCentral() } }
           EOF
-
-          # app build.gradle
           cat > app/build.gradle <<'EOF'
           plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
           android {
@@ -51,8 +42,6 @@ jobs:
           }
           dependencies { implementation 'androidx.core:core-ktx:1.12.0'; implementation 'androidx.appcompat:appcompat:1.6.1' }
           EOF
-
-          # Manifest
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -64,20 +53,16 @@ jobs:
               </application>
           </manifest>
           EOF
-
-          # Layout
           cat > app/src/main/res/layout/activity_main.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent">
               <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="8dp">
-                  <EditText android:id="@+id/urlBar" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:hint="Search ya URL likho..." android:background="@android:drawable/edit_text" android:padding="10dp"/>
+                  <EditText android:id="@+id/urlBar" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:hint="Search ya URL likho..." android:padding="10dp"/>
                   <Button android:id="@+id/goBtn" android:layout_width="wrap_content" android:layout_height="48dp" android:text="GO"/>
               </LinearLayout>
               <WebView android:id="@+id/webView" android:layout_width="match_parent" android:layout_height="match_parent"/>
           </LinearLayout>
           EOF
-
-          # MainActivity - Chrome Warga Browser
           cat > app/src/main/java/com/nitin/mybrows/MainActivity.kt <<'EOF'
           package com.nitin.mybrows
           import android.os.Bundle
@@ -104,14 +89,13 @@ jobs:
               }
           }
           EOF
-
-          # Gradle Wrapper
           echo "distributionUrl=https\://services.gradle.org/distributions/gradle-8.0-bin.zip" > gradle/wrapper/gradle-wrapper.properties
 
       - name: Build APK
         run: |
-          chmod +x gradlew || gradle wrapper --gradle-version 8.0
-          ./gradlew assembleDebug || gradle assembleDebug
+          gradle wrapper --gradle-version 8.0
+          chmod +x gradlew
+          ./gradlew assembleDebug
           ls -lh app/build/outputs/apk/debug/
 
       - name: Send APK to Telegram
@@ -120,6 +104,4 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          echo "APK: $APK"
           curl -s -F chat_id=$TELEGRAM_CHAT_ID -F document=@"$APK" -F caption="MYBROWS APK AA GAYA VEER! 🔥 Install kar le! - NITIN AI TEAM" "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendDocument"
-          curl -s -X POST "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" -d chat_id=$TELEGRAM_CHAT_ID -d text="MyBrows ban gaya! Upar wali APK download karke install kar!"
