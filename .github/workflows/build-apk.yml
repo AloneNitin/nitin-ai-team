@@ -1,4 +1,4 @@
-name: MYBROWS APK - SDK FIX
+name: MYBROWS APK - FINAL FIX
 
 on:
   workflow_dispatch:
@@ -15,26 +15,29 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v3
         with:
-          api-level: 34
-          build-tools: 34.0.0
+          gradle-version: '8.7'
 
-      - name: Banao Project
+      - name: Banao MyBrows Project
         run: |
-          rm -rf app build.gradle settings.gradle
+          rm -rf app build.gradle settings.gradle gradle.properties
           mkdir -p app/src/main/java/com/nitin/mybrows
           mkdir -p app/src/main/res/layout
-          echo "sdk.dir=$ANDROID_HOME" > local.properties
-          cat local.properties
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
           rootProject.name = "MyBrows"
           include ':app'
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          android.useAndroidX=true
+          android.enableJetifier=true
+          org.gradle.jvmargs=-Xmx2g
+          android.nonTransitiveRClass=true
           EOF
 
           cat > build.gradle <<'EOF'
