@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.MyBrows" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#FF000000</item>
+        <item name="colorPrimaryDark">#FF000000</item>
+        <item name="colorAccent">#FF6200EE</item>
+    </style>
+</resources>
