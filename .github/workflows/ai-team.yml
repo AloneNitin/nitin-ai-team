@@ -1,0 +1,36 @@
+name: AI Team
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  run-ai-team:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run AI Team
+        env:
+          OPENROUTER_KEY: ${{ secrets.OPENROUTER_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          pip install requests
+          python3 -c "
+          import requests, os
+          key = os.environ['OPENROUTER_KEY']
+          r = requests.post('https://openrouter.ai/api/v1/chat/completions',
+            headers={'Authorization': f'Bearer {key}'},
+            json={'model': 'openai/gpt-4o-mini', 'messages': [{'role': 'user', 'content': 'You are Nitin AI Team. Give 1 powerful business idea in Punjabi Roman.'}]})
+          msg = r.json()['choices'][0]['message']['content']
+          requests.post(f\"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage\", json={'chat_id': os.environ['TELEGRAM_CHAT_ID'], 'text': '🤖 NITIN AI TEAM:\n\n' + msg})
+          print('SENT!')
+          "
