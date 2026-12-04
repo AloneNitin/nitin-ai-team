@@ -1,4 +1,4 @@
-name: AI Team
+name: NITIN AI TEAM
 
 on:
   workflow_dispatch:
@@ -17,20 +17,69 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Run AI Team
+      - name: Run Full AI Team
         env:
           OPENROUTER_KEY: ${{ secrets.OPENROUTER_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           pip install requests
-          python3 -c "
-          import requests, os
-          key = os.environ['OPENROUTER_KEY']
-          r = requests.post('https://openrouter.ai/api/v1/chat/completions',
-            headers={'Authorization': f'Bearer {key}'},
-            json={'model': 'openai/gpt-4o-mini', 'messages': [{'role': 'user', 'content': 'You are Nitin AI Team. Give 1 powerful business idea in Punjabi Roman.'}]})
-          msg = r.json()['choices'][0]['message']['content']
-          requests.post(f\"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage\", json={'chat_id': os.environ['TELEGRAM_CHAT_ID'], 'text': '🤖 NITIN AI TEAM:\n\n' + msg})
-          print('SENT!')
-          "
+          python3 << 'PYEOF'
+          import requests, os, json
+
+          KEY = os.environ.get('OPENROUTER_KEY', '')
+          TOKEN = os.environ.get('TELEGRAM_TOKEN', '')
+          CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID', '')
+
+          def send_telegram(text):
+              try:
+                  url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+                  requests.post(url, json={'chat_id': CHAT_ID, 'text': text}, timeout=20)
+                  print("Telegram SENT")
+              except Exception as e:
+                  print("Telegram Error:", e)
+
+          def ask_ai(prompt):
+              try:
+                  r = requests.post(
+                      'https://openrouter.ai/api/v1/chat/completions',
+                      headers={'Authorization': f'Bearer {KEY}', 'Content-Type': 'application/json'},
+                      json={'model': 'openai/gpt-4o-mini', 'messages': [{'role': 'user', 'content': prompt}]},
+                      timeout=60
+                  )
+                  print("OpenRouter Status:", r.status_code)
+                  data = r.json()
+                  if 'choices' in data:
+                      return data['choices'][0]['message']['content']
+                  else:
+                      print("OpenRouter Error:", data)
+                      return f"OpenRouter Error: {data.get('error', {}).get('message', 'Key kharab ya Credit khatam')}"
+              except Exception as e:
+                  return f"Error: {e}"
+
+          # AGENT 1 - IDEA AGENT
+          idea = ask_ai("You are Nitin AI Team Idea Agent. Give 1 powerful business idea for Punjab youth in Punjabi Roman, short and practical.")
+
+          # AGENT 2 - PLAN AGENT
+          plan = ask_ai(f"Is idea layi 3 step plan de Punjabi Roman ch: {idea}")
+
+          # AGENT 3 - MOTIVATION AGENT
+          moto = ask_ai("Give 1 line powerful motivation in Punjabi Roman for Nitin.")
+
+          final_msg = f"""🤖 NITIN AI TEAM - FULL REPORT
+
+💡 IDEA:
+{idea}
+
+📋 PLAN:
+{plan}
+
+🔥 MOTIVATION:
+{moto}
+
+---
+Team LIVE hai veer!"""
+
+          print(final_msg)
+          send_telegram(final_msg)
+          PYEOF
