@@ -25,10 +25,7 @@ object ScanImageProcessor {
      val value = if (gray >= 160) 255 else 0
      output.setPixel(x, y, Color.argb(Color.alpha(pixel), value, value, value))
     }
-   } else {
-    source.copy(Bitmap.Config.ARGB_8888, true).also { it.compress(Bitmap.CompressFormat.JPEG, 94, FileOutputStream(file)); it.recycle() }
-    return
-   }
+   } else return
    FileOutputStream(file).use { output.compress(Bitmap.CompressFormat.JPEG, 94, it) }
   } finally {
    source.recycle()
