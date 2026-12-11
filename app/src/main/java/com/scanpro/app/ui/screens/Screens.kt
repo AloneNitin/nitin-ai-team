@@ -21,6 +21,7 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.scanpro.app.data.ScanEntity
 import com.scanpro.app.data.ScanPreferences
 import com.scanpro.app.data.ScanSettings
+import com.scanpro.app.utils.PdfOcrHelper
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -132,14 +134,34 @@ fun QrScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit) {
 
 @Composable
 fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit) {
+ val context=LocalContext.current
+ val scope= rememberCoroutineScope()
+ var extracted by remember(path) { mutableStateOf<String?>(null) }
+ var busy by remember(path) { mutableStateOf(false) }
+ var error by remember(path) { mutableStateOf<String?>(null) }
  Column(Modifier.fillMaxSize().padding(20.dp)) {
   Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,null)}; Text(File(path).name,style=MaterialTheme.typography.titleMedium)}
   Spacer(Modifier.height(20.dp))
   Icon(Icons.Default.PictureAsPdf,null,Modifier.size(64.dp),tint=MaterialTheme.colorScheme.primary)
-  Text("PDF saved",style=MaterialTheme.typography.headlineSmall)
-  Text(path,color=MaterialTheme.colorScheme.onSurfaceVariant)
+  Text("PDF document",style=MaterialTheme.typography.headlineSmall)
+  Text("${File(path).length()/1024} KB · ${File(path).absolutePath}",color=MaterialTheme.colorScheme.onSurfaceVariant)
   Spacer(Modifier.height(16.dp))
-  Button(onClick=onShare,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Share,null);Text("Share PDF")}
+  Button(onClick=onShare,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Share,null);Spacer(Modifier.width(8.dp));Text("Share PDF")}
+  OutlinedButton(enabled=!busy,onClick={
+   busy=true;error=null
+   scope.launch {
+    try { extracted=PdfOcrHelper.extractText(context,path) }
+    catch(e:Exception) { error=e.localizedMessage ?: "Could not read text from this PDF." }
+    finally { busy=false }
+   }
+  },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.TextFields,null);Spacer(Modifier.width(8.dp));Text(if(busy)"Recognizing text…" else "Extract text (OCR)")}
+  if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+  error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(top=8.dp)) }
+  extracted?.let { result ->
+   Text("Recognized text",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(top=16.dp))
+   Card(Modifier.fillMaxWidth().weight(1f,false)) { SelectionContainer { Text(result,Modifier.padding(12.dp),style=MaterialTheme.typography.bodyMedium) } }
+   TextButton(onClick={val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Extracted text",result))}) { Icon(Icons.Default.ContentCopy,null);Text("Copy text") }
+  }
  }
 }
 
