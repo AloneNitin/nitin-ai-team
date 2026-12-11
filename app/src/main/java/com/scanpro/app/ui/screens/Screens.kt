@@ -33,6 +33,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -211,15 +214,58 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
 fun FilesScreen(scans: List<ScanEntity>, onOpen:(String)->Unit, onDelete:(ScanEntity)->Unit, onRename:(ScanEntity)->Unit, onShare:(ScanEntity)->Unit, onDuplicate:(ScanEntity)->Unit) {
  var query by remember { mutableStateOf("") }
  var sort by remember { mutableStateOf("Newest") }
- val visible=scans.filter{it.title.contains(query,true)}.let{if(sort=="Name")it.sortedBy{f->f.title.lowercase()} else it.sortedByDescending{f->f.createdAt}}
+ var grid by remember { mutableStateOf(false) }
+ val visible=scans.filter{it.title.contains(query,true)}.let{when(sort){"Name"->it.sortedBy{f->f.title.lowercase()};"Largest"->it.sortedByDescending{f->f.sizeBytes};else->it.sortedByDescending{f->f.createdAt}}}
  Column(Modifier.fillMaxSize().padding(16.dp)) {
   Text("Your files",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
   OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search files")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
-  Row(verticalAlignment=Alignment.CenterVertically){Text("Sort by");Spacer(Modifier.width(8.dp));FilterChip(selected=sort=="Newest",onClick={sort="Newest"},label={Text("Newest")});Spacer(Modifier.width(8.dp));FilterChip(selected=sort=="Name",onClick={sort="Name"},label={Text("Name")});Spacer(Modifier.width(6.dp));FilterChip(selected=sort=="Largest",onClick={sort="Largest"},label={Text("Largest")})}
-  LazyColumn { items(visible,key={it.id}) { item -> Card(Modifier.fillMaxWidth().padding(vertical=4.dp)) { Column {
-   ListItem(headlineContent={Text(item.title)},supportingContent={Text("${item.pageCount} pages · ${item.sizeBytes/1024} KB")},leadingContent={Icon(Icons.Default.PictureAsPdf,null)},modifier=Modifier.clickable{onOpen(item.filePath)})
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){TextButton(onClick={onShare(item)}){Text("Share")};TextButton(onClick={onDuplicate(item)}){Text("Duplicate")};TextButton(onClick={onRename(item)}){Text("Rename")};TextButton(onClick={onDelete(item)}){Text("Delete")}}
-  } } } }
+  Row(verticalAlignment=Alignment.CenterVertically) {
+   Text("Sort");Spacer(Modifier.width(6.dp))
+   listOf("Newest","Name","Largest").forEach { value -> FilterChip(selected=sort==value,onClick={sort=value},label={Text(value)},modifier=Modifier.padding(end=4.dp)) }
+  }
+  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+   FilterChip(selected=!grid,onClick={grid=false},label={Text("List")})
+   Spacer(Modifier.width(8.dp))
+   FilterChip(selected=grid,onClick={grid=true},label={Text("Grid")})
+  }
+  if(visible.isEmpty()) {
+   Text(if(query.isBlank()) "No scans yet. Your documents will appear here." else "No matching files.",modifier=Modifier.padding(24.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+  } else if(grid) {
+   LazyVerticalGrid(columns=GridCells.Fixed(2),verticalArrangement=Arrangement.spacedBy(8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+    gridItems(visible,key={it.id}) { item ->
+     Card(Modifier.fillMaxWidth()) {
+      Column(Modifier.padding(10.dp)) {
+       Icon(if(item.filePath.endsWith(".pdf",true)) Icons.Default.PictureAsPdf else Icons.Default.Image,null,Modifier.size(32.dp),tint=MaterialTheme.colorScheme.primary)
+       Text(item.title,style=MaterialTheme.typography.titleSmall,maxLines=2,minLines=2)
+       Text("${item.sizeBytes/1024} KB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+       TextButton(onClick={onOpen(item.filePath)}) { Text("Open") }
+       Row(horizontalArrangement=Arrangement.spacedBy(0.dp)) {
+        IconButton(onClick={onShare(item)}) { Icon(Icons.Default.Share,"Share") }
+        IconButton(onClick={onDuplicate(item)}) { Icon(Icons.Default.ContentCopy,"Duplicate") }
+        IconButton(onClick={onRename(item)}) { Icon(Icons.Default.Edit,"Rename") }
+        IconButton(onClick={onDelete(item)}) { Icon(Icons.Default.Delete,"Delete") }
+       }
+      }
+     }
+    }
+   }
+  } else {
+   LazyColumn {
+    items(visible,key={it.id}) { item ->
+     Card(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
+      Column {
+       ListItem(headlineContent={Text(item.title)},supportingContent={Text("${item.pageCount} pages · ${item.sizeBytes/1024} KB")},leadingContent={Icon(if(item.filePath.endsWith(".pdf",true)) Icons.Default.PictureAsPdf else Icons.Default.Image,null)},modifier=Modifier.clickable{onOpen(item.filePath)})
+       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+        TextButton(onClick={onShare(item)}){Text("Share")}
+        TextButton(onClick={onDuplicate(item)}){Text("Duplicate")}
+        TextButton(onClick={onRename(item)}){Text("Rename")}
+        TextButton(onClick={onDelete(item)}){Text("Delete")}
+       }
+      }
+     }
+    }
+   }
+  }
  }
 }
 
