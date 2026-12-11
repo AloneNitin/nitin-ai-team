@@ -79,11 +79,14 @@ class MainActivity:ComponentActivity(){
       val filter=ScanPreferences(this@MainActivity).settings.first().filter
       pages.forEachIndexed { index,page ->
        val target=File(filesDir,"Scan_"+System.currentTimeMillis()+"_"+(index+1)+".jpg")
-       withContext(Dispatchers.IO) {
-        contentResolver.openInputStream(page.imageUri)?.use{input->target.outputStream().use{input.copyTo(it)}}
-        if(target.exists()&&target.length()>0) ScanImageProcessor.applyFilter(target,filter)
-       }
-       if(target.exists()&&target.length()>0) dao.insert(ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=1,sizeBytes=target.length()))
+       runCatching {
+        withContext(Dispatchers.IO) {
+         contentResolver.openInputStream(page.imageUri)?.use{input->target.outputStream().use{input.copyTo(it)}} ?: error("Could not read scanned page "+(index+1)+".")
+         check(target.exists()&&target.length()>0) { "Scanned page "+(index+1)+" was empty." }
+         ScanImageProcessor.applyFilter(target,filter)
+         ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=1,sizeBytes=target.length())
+        }
+       }.onSuccess { dao.insert(it) }.onFailure { target.delete();alert=it.localizedMessage ?: "Could not save scanned page." }
       }
      } else alert="The scanner returned no PDF or page images."
     }
