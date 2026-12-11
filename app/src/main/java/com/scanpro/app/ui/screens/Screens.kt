@@ -162,6 +162,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
  var imageOffsetY by remember(path) { mutableFloatStateOf(0f) }
  var currentPage by remember(path) { mutableIntStateOf(0) }
  var totalPages by remember(path) { mutableIntStateOf(0) }
+ var pageJump by remember(path) { mutableStateOf("") }
  DisposableEffect(previewBitmap) { onDispose { previewBitmap?.takeIf { !it.isRecycled }?.recycle() } }
  LaunchedEffect(path, currentPage) {
   val rendered = withContext(Dispatchers.IO) {
@@ -213,7 +214,13 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
   if(totalPages>0 && !isImage) {
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
     TextButton(enabled=currentPage>0,onClick={currentPage--}) { Icon(Icons.Default.ChevronLeft,null);Text("Previous") }
-    Text("Page ${currentPage+1} of $totalPages",style=MaterialTheme.typography.labelLarge)
+    Column(horizontalAlignment=Alignment.CenterHorizontally) {
+     Text("Page ${currentPage+1} of $totalPages",style=MaterialTheme.typography.labelLarge)
+     Row(verticalAlignment=Alignment.CenterVertically) {
+      OutlinedTextField(value=pageJump,onValueChange={pageJump=it.filter(Char::isDigit).take(4)},modifier=Modifier.width(86.dp),singleLine=true,label={Text("Go to")})
+      TextButton(onClick={pageJump.toIntOrNull()?.let { target -> if(target in 1..totalPages) { currentPage=target-1;pageJump="" } }}) { Text("Go") }
+     }
+    }
     TextButton(enabled=currentPage<totalPages-1,onClick={currentPage++}) { Text("Next");Icon(Icons.Default.ChevronRight,null) }
    }
   }
@@ -245,10 +252,20 @@ fun FilesScreen(scans: List<ScanEntity>, onOpen:(String)->Unit, onDelete:(ScanEn
  var query by remember { mutableStateOf("") }
  var sort by remember { mutableStateOf("Newest") }
  var grid by remember { mutableStateOf(false) }
- val visible=scans.filter{it.title.contains(query,true)}.let{when(sort){"Name"->it.sortedBy{f->f.title.lowercase()};"Largest"->it.sortedByDescending{f->f.sizeBytes};"Smallest"->it.sortedBy{f->f.sizeBytes};"Oldest"->it.sortedBy{f->f.createdAt};else->it.sortedByDescending{f->f.createdAt}}}
+ var typeFilter by remember { mutableStateOf("All") }
+ val visible=scans.filter { item ->
+  item.title.contains(query,true) && when(typeFilter) {
+   "PDF" -> item.filePath.endsWith(".pdf",true)
+   "Images" -> item.filePath.endsWith(".jpg",true) || item.filePath.endsWith(".jpeg",true) || item.filePath.endsWith(".png",true)
+   else -> true
+  }
+ }.let{when(sort){"Name"->it.sortedBy{f->f.title.lowercase()};"Largest"->it.sortedByDescending{f->f.sizeBytes};"Smallest"->it.sortedBy{f->f.sizeBytes};"Oldest"->it.sortedBy{f->f.createdAt};else->it.sortedByDescending{f->f.createdAt}}}
  Column(Modifier.fillMaxSize().padding(16.dp)) {
   Text("Your files",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
   OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search files")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
+  Row(verticalAlignment=Alignment.CenterVertically) {
+   listOf("All","PDF","Images").forEach { value -> FilterChip(selected=typeFilter==value,onClick={typeFilter=value},label={Text(value)},modifier=Modifier.padding(end=6.dp)) }
+  }
   Row(verticalAlignment=Alignment.CenterVertically) {
    Text("Sort");Spacer(Modifier.width(6.dp))
    listOf("Newest","Oldest","Name","Largest","Smallest").forEach { value -> FilterChip(selected=sort==value,onClick={sort=value},label={Text(value)},modifier=Modifier.padding(end=4.dp)) }
@@ -267,6 +284,7 @@ fun FilesScreen(scans: List<ScanEntity>, onOpen:(String)->Unit, onDelete:(ScanEn
       Column(Modifier.padding(10.dp)) {
        Icon(if(item.filePath.endsWith(".pdf",true)) Icons.Default.PictureAsPdf else Icons.Default.Image,null,Modifier.size(32.dp),tint=MaterialTheme.colorScheme.primary)
        Text(item.title,style=MaterialTheme.typography.titleSmall,maxLines=2,minLines=2)
+       if(!File(item.filePath).exists()) Text("File missing",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelSmall)
        Text("${item.sizeBytes/1024} KB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
        TextButton(onClick={onOpen(item.filePath)}) { Text("Open") }
        Row(horizontalArrangement=Arrangement.spacedBy(0.dp)) {
