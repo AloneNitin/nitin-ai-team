@@ -82,18 +82,22 @@ fun QrScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit) {
  var cameraError by remember { mutableStateOf<String?>(null) }
  val delivered= remember { AtomicBoolean(false) }
  val executor= remember { Executors.newSingleThreadExecutor() }
+ var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+ var barcodeClient by remember { mutableStateOf<com.google.mlkit.vision.barcode.BarcodeScanner?>(null) }
  val previewView= remember { PreviewView(context).apply { scaleType=PreviewView.ScaleType.FILL_CENTER } }
  val permissionLauncher= rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasPermission=it }
- DisposableEffect(Unit) { onDispose { executor.shutdown() } }
+ DisposableEffect(Unit) { onDispose { boundProvider?.unbindAll(); barcodeClient?.close(); executor.shutdown() } }
  LaunchedEffect(hasPermission) {
   if(hasPermission) {
    val future=ProcessCameraProvider.getInstance(context)
    future.addListener({
     try {
      val provider=future.get()
+     boundProvider=provider
      val preview=Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
      val analysis=ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
      val scanner=BarcodeScanning.getClient()
+     barcodeClient=scanner
      analysis.setAnalyzer(executor) { proxy ->
       val media=proxy.image
       if(media==null || delivered.get()) { proxy.close() }
