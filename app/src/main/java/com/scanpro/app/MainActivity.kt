@@ -29,6 +29,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import java.io.File
+import android.os.ParcelFileDescriptor
+import android.graphics.pdf.PdfRenderer
 
 class MainActivity:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);val dao=ScanDatabase.get(this).scanDao();setContent{ScanProApp(dao)}}
@@ -40,6 +42,20 @@ class MainActivity:ComponentActivity(){
   var alert by remember{mutableStateOf<String?>(null)};var qrValue by remember{mutableStateOf<String?>(null)}
   var renameItem by remember{mutableStateOf<ScanEntity?>(null)};var renameText by remember{mutableStateOf("")}
   val context= LocalContext.current
+  val importLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){ uri ->
+   if(uri!=null) lifecycleScope.launch {
+    runCatching {
+     withContext(Dispatchers.IO) {
+      val mime=contentResolver.getType(uri).orEmpty()
+      val extension=when(mime) { "application/pdf"->"pdf";"image/png"->"png";else->"jpg" }
+      val target=File(filesDir,"Imported_"+System.currentTimeMillis()+"."+extension)
+      contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } } ?: error("Could not open selected file.")
+      val pages=if(extension=="pdf") ParcelFileDescriptor.open(target,ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> PdfRenderer(fd).use { it.pageCount } } else 1
+      ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=pages,sizeBytes=target.length())
+     }
+    }.onSuccess { dao.insert(it) }.onFailure { alert=it.localizedMessage ?: "Unable to import this file." }
+   }
+  }
   val scanLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()){result->
    if(result.resultCode==RESULT_OK&&result.data!=null){
     val data=GmsDocumentScanningResult.fromActivityResultIntent(result.data)
@@ -72,7 +88,7 @@ class MainActivity:ComponentActivity(){
       route=="scanner"->ScannerScreen(onCancel={route="home"},onStartScan={launchDocumentScanner()})
       route=="qr"->QrScannerScreen(onBack={route="home"},onResult={qrValue=it;alert="QR_RESULT"})
       route=="pdf"->PdfViewerScreen(selected,{route="home"},{scans.firstOrNull{it.filePath==selected}?.let{share(it)}},appSettings.language)
-      tab=="Files"->FilesScreen(scans,onOpen={selected=it;route="pdf"},onDelete={item->lifecycleScope.launch{dao.delete(item.id);File(item.filePath).delete()}},onRename={renameItem=it;renameText=it.title},onShare={share(it)},onDuplicate={duplicate(it)})
+      tab=="Files"->FilesScreen(scans,onImport={importLauncher.launch(arrayOf("application/pdf","image/jpeg","image/png"))},onOpen={selected=it;route="pdf"},onDelete={item->lifecycleScope.launch{dao.delete(item.id);File(item.filePath).delete()}},onRename={renameItem=it;renameText=it.title},onShare={share(it)},onDuplicate={duplicate(it)})
       tab=="Settings"->SettingsScreen()
       else->HomeScreen(scans,onScan={route="scanner"},onQr={route="qr"},onOpen={selected=it;route="pdf"})
      }
