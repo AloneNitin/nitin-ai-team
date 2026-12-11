@@ -1,17 +1,18 @@
 # ScanPro — Native Android Scanner
 
-- Kotlin, Jetpack Compose, Material 3
-- Package: `com.scanpro.app`
-- Min SDK 24 / Target SDK 34
-- ML Kit Document Scanner for document capture, crop, edge detection and PDF/JPEG output
-- CameraX + ML Kit Barcode Scanning for QR/barcodes
-- Room for local scan metadata
-- Android PdfRenderer for PDF preview and pinch zoom
-- Android share sheet + FileProvider for PDF sharing
-- ML Kit Text Recognition helper for OCR
+Kotlin / Jetpack Compose / Material 3. Package: `com.scanpro.app`. Min SDK 24, target SDK 34.
 
-## Build
-Open this repository in Android Studio, use JDK 17, install Android SDK 34, sync Gradle, then run the app or use **Build > Build APK(s)**.
+### Included modules
+- ML Kit Document Scanner launch flow, including its Google-provided document edge detection, crop, rotation, enhancement and PDF/JPEG export UI.
+- PDF import into private app storage and Room scan-history metadata.
+- CameraX live QR/barcode scanning using ML Kit, with vibration feedback.
+- PDF preview using Android PdfRenderer with pinch zoom.
+- File search, sorting, rename, delete and Android share sheet.
+- ML Kit OCR helper, PDF generation helper and grayscale / B&W image processing helpers.
+- DataStore settings repository, settings screen, Compose home/files/settings navigation.
 
-## Current implementation limits
-Document capture, PDF saving/history, CameraX barcode scanning, PDF preview/zoom, sharing, file search/sort/rename/delete, and settings UI are wired. OCR helper is present but not yet exposed in the screen flow. Advanced PDF markup/signature editing, image filters on saved scans, persistent DataStore settings, multilingual resource translations, and full custom auto-capture camera UI remain future work.
+### Build
+Open in Android Studio with JDK 17 and Android SDK 34. Sync Gradle, then Run or choose Build > Build APK(s). CI workflow runs `gradle assembleDebug`.
+
+### Not yet complete
+The OCR helper and image filters are reusable code modules but not yet exposed in a user workflow. DataStore settings repository exists but the settings screen currently keeps edits in screen state rather than persisting them. Advanced in-PDF signature/text/highlight annotation, JPG save flow, true custom auto-capture/stability detection, and translated resource strings are not yet finished.
