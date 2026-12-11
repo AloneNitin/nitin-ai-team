@@ -3,7 +3,7 @@ package com.scanpro.app.utils
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 
 object ScannerHelper {
- fun options() = GmsDocumentScannerOptions.Builder()
+ fun options(format:String = "PDF") = GmsDocumentScannerOptions.Builder()
   .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
   .setGalleryImportAllowed(true)
   .setPageLimit(50)

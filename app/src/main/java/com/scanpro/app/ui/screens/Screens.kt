@@ -2,6 +2,7 @@ package com.scanpro.app.ui.screens
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.widget.ImageView
@@ -146,6 +147,7 @@ fun QrScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit) {
 fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit) {
  val context=LocalContext.current
  val scope= rememberCoroutineScope()
+ val isImage = path.endsWith(".jpg",true) || path.endsWith(".jpeg",true) || path.endsWith(".png",true)
  var previewBitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
  var currentPage by remember(path) { mutableIntStateOf(0) }
  var totalPages by remember(path) { mutableIntStateOf(0) }
@@ -153,7 +155,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit) {
  LaunchedEffect(path, currentPage) {
   val rendered = withContext(Dispatchers.IO) {
    runCatching {
-    ParcelFileDescriptor.open(File(path),ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+    if(isImage) 1 to BitmapFactory.decodeFile(path) else ParcelFileDescriptor.open(File(path),ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
      PdfRenderer(fd).use { renderer ->
       val count=renderer.pageCount
       val bitmap=if(count>0) renderer.openPage(currentPage.coerceIn(0,count-1)).use { page ->
@@ -174,11 +176,11 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit) {
  Column(Modifier.fillMaxSize().padding(20.dp)) {
   Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,null)}; Text(File(path).name,style=MaterialTheme.typography.titleMedium)}
   Spacer(Modifier.height(20.dp))
-  Icon(Icons.Default.PictureAsPdf,null,Modifier.size(64.dp),tint=MaterialTheme.colorScheme.primary)
-  Text("PDF document",style=MaterialTheme.typography.headlineSmall)
+  Icon(if(isImage) Icons.Default.Image else Icons.Default.PictureAsPdf,null,Modifier.size(64.dp),tint=MaterialTheme.colorScheme.primary)
+  Text(if(isImage) "Scanned image" else "PDF document",style=MaterialTheme.typography.headlineSmall)
   Text("${File(path).length()/1024} KB · ${File(path).absolutePath}",color=MaterialTheme.colorScheme.onSurfaceVariant)
   previewBitmap?.let { bitmap -> AndroidView(factory={ImageView(it).apply { scaleType=ImageView.ScaleType.FIT_CENTER; adjustViewBounds=true }},update={it.setImageBitmap(bitmap)},modifier=Modifier.fillMaxWidth().heightIn(max=280.dp)) }
-  if(totalPages>0) {
+  if(totalPages>0 && !isImage) {
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
     TextButton(enabled=currentPage>0,onClick={currentPage--}) { Icon(Icons.Default.ChevronLeft,null);Text("Previous") }
     Text("Page ${currentPage+1} of $totalPages",style=MaterialTheme.typography.labelLarge)
@@ -187,7 +189,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit) {
   }
   Spacer(Modifier.height(16.dp))
   Button(onClick=onShare,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Share,null);Spacer(Modifier.width(8.dp));Text("Share PDF")}
-  OutlinedButton(enabled=!busy,onClick={
+  if(!isImage) OutlinedButton(enabled=!busy,onClick={
    busy=true;error=null
    scope.launch {
     try { extracted=PdfOcrHelper.extractText(context,path) }

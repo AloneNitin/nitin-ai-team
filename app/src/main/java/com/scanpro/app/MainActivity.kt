@@ -24,6 +24,7 @@ import com.scanpro.app.data.*
 import com.scanpro.app.ui.screens.*
 import com.scanpro.app.utils.ScannerHelper
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import java.io.File
 
 class MainActivity:ComponentActivity(){
@@ -41,11 +42,20 @@ class MainActivity:ComponentActivity(){
     val pdfUri=data?.pdf?.uri
     if(pdfUri!=null){val target=File(filesDir,"Scan_"+System.currentTimeMillis()+".pdf");contentResolver.openInputStream(pdfUri)?.use{input->target.outputStream().use{input.copyTo(it)}}
      lifecycleScope.launch{dao.insert(ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=data?.pdf?.pageCount?:1,sizeBytes=target.length()))}
-    } else alert="The scanner did not return a PDF."
+    } else {
+     val pages=data?.pages.orEmpty()
+     if(pages.isNotEmpty()) lifecycleScope.launch {
+      pages.forEachIndexed { index,page ->
+       val target=File(filesDir,"Scan_${System.currentTimeMillis()}_${index+1}.jpg")
+       contentResolver.openInputStream(page.imageUri)?.use{input->target.outputStream().use{input.copyTo(it)}}
+       if(target.exists()&&target.length()>0) dao.insert(ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=1,sizeBytes=target.length()))
+      }
+     } else alert="The scanner returned no PDF or page images."
+    }
    }
   }
-  fun launchDocumentScanner(){GmsDocumentScanning.getClient(ScannerHelper.options()).getStartScanIntent(this@MainActivity).addOnSuccessListener{sender->scanLauncher.launch(IntentSenderRequest.Builder(sender).build())}.addOnFailureListener{alert=it.localizedMessage?: "Unable to start document scanner."}}
-  fun share(item:ScanEntity){val file=File(item.filePath);if(file.exists()){val uri=androidx.core.content.FileProvider.getUriForFile(context,"com.scanpro.app.provider",file);val send=Intent(Intent.ACTION_SEND).apply{type="application/pdf";putExtra(Intent.EXTRA_STREAM,uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)};startActivity(Intent.createChooser(send,"Share scan"))}else alert="This file is no longer available."}
+  fun launchDocumentScanner(){lifecycleScope.launch{val preferences=ScanPreferences(context).settings.first();GmsDocumentScanning.getClient(ScannerHelper.options(preferences.format)).getStartScanIntent(this@MainActivity).addOnSuccessListener{sender->scanLauncher.launch(IntentSenderRequest.Builder(sender).build())}.addOnFailureListener{alert=it.localizedMessage?: "Unable to start document scanner."}}}
+  fun share(item:ScanEntity){val file=File(item.filePath);if(file.exists()){val uri=androidx.core.content.FileProvider.getUriForFile(context,"com.scanpro.app.provider",file);val send=Intent(Intent.ACTION_SEND).apply{type=if(file.extension.equals("jpg",true)||file.extension.equals("jpeg",true)) "image/jpeg" else "application/pdf";putExtra(Intent.EXTRA_STREAM,uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)};startActivity(Intent.createChooser(send,"Share scan"))}else alert="This file is no longer available."}
   fun duplicate(item:ScanEntity){lifecycleScope.launch{runCatching{val source=File(item.filePath);check(source.exists()){ "Original file is missing." };val copy=File(filesDir,"Copy_${System.currentTimeMillis()}_${source.name}");source.copyTo(copy);dao.insert(item.copy(id=0,title=item.title+" copy",filePath=copy.absolutePath,sizeBytes=copy.length(),createdAt=System.currentTimeMillis()))}.onFailure{alert=it.localizedMessage?: "Could not duplicate this file."}}}
   MaterialTheme(colorScheme=lightColorScheme()){
    Scaffold(bottomBar={if(route=="home")NavigationBar{listOf("Scan","Files","Settings").forEach{n->NavigationBarItem(selected=tab==n,onClick={tab=n},icon={Icon(when(n){"Files"->Icons.Default.Folder;"Settings"->Icons.Default.Settings;else->Icons.Default.DocumentScanner},null)},label={Text(n)})}}}){padding->
