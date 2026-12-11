@@ -23,7 +23,10 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.scanpro.app.data.*
 import com.scanpro.app.ui.screens.*
 import com.scanpro.app.utils.ScannerHelper
+import com.scanpro.app.utils.ScanImageProcessor
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import java.io.File
 
@@ -46,9 +49,13 @@ class MainActivity:ComponentActivity(){
     } else {
      val pages=data?.pages.orEmpty()
      if(pages.isNotEmpty()) lifecycleScope.launch {
+      val filter=ScanPreferences(this@MainActivity).settings.first().filter
       pages.forEachIndexed { index,page ->
-       val target=File(filesDir,"Scan_${System.currentTimeMillis()}_${index+1}.jpg")
-       contentResolver.openInputStream(page.imageUri)?.use{input->target.outputStream().use{input.copyTo(it)}}
+       val target=File(filesDir,"Scan_"+System.currentTimeMillis()+"_"+(index+1)+".jpg")
+       withContext(Dispatchers.IO) {
+        contentResolver.openInputStream(page.imageUri)?.use{input->target.outputStream().use{input.copyTo(it)}}
+        if(target.exists()&&target.length()>0) ScanImageProcessor.applyFilter(target,filter)
+       }
        if(target.exists()&&target.length()>0) dao.insert(ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=1,sizeBytes=target.length()))
       }
      } else alert="The scanner returned no PDF or page images."
