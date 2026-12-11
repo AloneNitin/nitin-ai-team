@@ -185,6 +185,12 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
  val textExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
   if (uri != null && extracted != null) runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(extracted.orEmpty()) } }
  }
+ val pageExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri ->
+  val bitmap = previewBitmap
+  if (uri != null && bitmap != null) runCatching {
+   context.contentResolver.openOutputStream(uri)?.use { output -> bitmap.compress(Bitmap.CompressFormat.JPEG, 94, output) }
+  }
+ }
  var busy by remember(path) { mutableStateOf(false) }
  var error by remember(path) { mutableStateOf<String?>(null) }
  Column(Modifier.fillMaxSize().padding(20.dp)) {
@@ -203,6 +209,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
    }.graphicsLayer { scaleX=imageScale;scaleY=imageScale;translationX=imageOffsetX;translationY=imageOffsetY })
    TextButton(onClick={imageScale=1f;imageOffsetX=0f;imageOffsetY=0f}) { Text("Reset zoom") }
   }
+  TextButton(onClick={pageExportLauncher.launch(File(path).nameWithoutExtension+"_page_${currentPage+1}.jpg")},enabled=previewBitmap!=null) { Icon(Icons.Default.Image,null);Text("Save page as JPEG") }
   if(totalPages>0 && !isImage) {
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
     TextButton(enabled=currentPage>0,onClick={currentPage--}) { Icon(Icons.Default.ChevronLeft,null);Text("Previous") }
@@ -307,8 +314,9 @@ fun SettingsScreen() {
   Text("Default file format",style=MaterialTheme.typography.titleMedium)
   Row { listOf("PDF","JPEG").forEach { v->FilterChip(selected=settings.format==v,onClick={scope.launch{repo.update(settings.copy(format=v))}},label={Text(v)},modifier=Modifier.padding(end=6.dp)) } }
   HorizontalDivider(Modifier.padding(vertical=12.dp))
-  Text("Language",style=MaterialTheme.typography.titleMedium)
+  Text("OCR language",style=MaterialTheme.typography.titleMedium)
   listOf("English","हिन्दी","ਪੰਜਾਬੀ").forEach { v->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=settings.language==v,onClick={scope.launch{repo.update(settings.copy(language=v))}});Text(v)} }
+  if(settings.language=="ਪੰਜਾਬੀ") Text("Punjabi OCR is not yet available in the current recognition engine; English OCR will be used.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
   HorizontalDivider(Modifier.padding(vertical=12.dp))
   Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Auto capture preference");Text("Remember this preference for supported scanner flows",style=MaterialTheme.typography.bodySmall)};Switch(checked=settings.autoCapture,onCheckedChange={v->scope.launch{repo.update(settings.copy(autoCapture=v))}})}
   Spacer(Modifier.height(20.dp));Text("ScanPro · Version 1.0",color=MaterialTheme.colorScheme.onSurfaceVariant)
