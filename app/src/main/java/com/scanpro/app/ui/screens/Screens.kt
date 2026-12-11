@@ -143,7 +143,26 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit) {
  val context=LocalContext.current
  val scope= rememberCoroutineScope()
  var previewBitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
- LaunchedEffect(path) { previewBitmap = withContext(Dispatchers.IO) { runCatching { val fd=ParcelFileDescriptor.open(File(path),ParcelFileDescriptor.MODE_READ_ONLY); PdfRenderer(fd).use { renderer -> if(renderer.pageCount>0) renderer.openPage(0).use { page -> val w=1000; val h=(w.toFloat()*page.height/page.width).toInt().coerceAtLeast(1); Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).also { page.render(it,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) } } else null }.also { fd.close() } }.getOrNull() } }
+ var currentPage by remember(path) { mutableIntStateOf(0) }
+ var totalPages by remember(path) { mutableIntStateOf(0) }
+ LaunchedEffect(path, currentPage) {
+  val rendered = withContext(Dispatchers.IO) {
+   runCatching {
+    ParcelFileDescriptor.open(File(path),ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+     PdfRenderer(fd).use { renderer ->
+      val count=renderer.pageCount
+      val bitmap=if(count>0) renderer.openPage(currentPage.coerceIn(0,count-1)).use { page ->
+       val w=1000; val h=(w.toFloat()*page.height/page.width).toInt().coerceAtLeast(1)
+       Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).also { page.render(it,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
+      } else null
+      count to bitmap
+     }
+    }
+   }.getOrElse { 0 to null }
+  }
+  totalPages=rendered.first
+  previewBitmap=rendered.second
+ }
  var extracted by remember(path) { mutableStateOf<String?>(null) }
  var busy by remember(path) { mutableStateOf(false) }
  var error by remember(path) { mutableStateOf<String?>(null) }
@@ -154,6 +173,13 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit) {
   Text("PDF document",style=MaterialTheme.typography.headlineSmall)
   Text("${File(path).length()/1024} KB · ${File(path).absolutePath}",color=MaterialTheme.colorScheme.onSurfaceVariant)
   previewBitmap?.let { bitmap -> AndroidView(factory={ImageView(it).apply { scaleType=ImageView.ScaleType.FIT_CENTER; adjustViewBounds=true }},update={it.setImageBitmap(bitmap)},modifier=Modifier.fillMaxWidth().heightIn(max=280.dp)) }
+  if(totalPages>0) {
+   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+    TextButton(enabled=currentPage>0,onClick={currentPage--}) { Icon(Icons.Default.ChevronLeft,null);Text("Previous") }
+    Text("Page ${currentPage+1} of $totalPages",style=MaterialTheme.typography.labelLarge)
+    TextButton(enabled=currentPage<totalPages-1,onClick={currentPage++}) { Text("Next");Icon(Icons.Default.ChevronRight,null) }
+   }
+  }
   Spacer(Modifier.height(16.dp))
   Button(onClick=onShare,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Share,null);Spacer(Modifier.width(8.dp));Text("Share PDF")}
   OutlinedButton(enabled=!busy,onClick={
