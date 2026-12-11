@@ -95,8 +95,7 @@ fun QrScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit) {
         .addOnSuccessListener { codes ->
          val text=codes.firstNotNullOfOrNull { it.rawValue }
          if(!text.isNullOrBlank() && delivered.compareAndSet(false,true)) {
-          val vibrator=if(Build.VERSION.SDK_INT>=31) (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator else @Suppress("DEPRECATION") (context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator)
-          if(Build.VERSION.SDK_INT>=26) vibrator.vibrate(VibrationEffect.createOneShot(90,VibrationEffect.DEFAULT_AMPLITUDE)) else @Suppress("DEPRECATION") vibrator.vibrate(90)
+          vibrateOnce(context)
           onResult(text)
          }
         }.addOnFailureListener { }.addOnCompleteListener { proxy.close() }
@@ -181,4 +180,15 @@ fun SettingsScreen() {
   Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Auto capture preference");Text("Remember this preference for supported scanner flows",style=MaterialTheme.typography.bodySmall)};Switch(checked=settings.autoCapture,onCheckedChange={v->scope.launch{repo.update(settings.copy(autoCapture=v))}})}
   Spacer(Modifier.height(20.dp));Text("ScanPro · Version 1.0",color=MaterialTheme.colorScheme.onSurfaceVariant)
  }
+}
+
+@Suppress("DEPRECATION")
+private fun vibrateOnce(context: Context) {
+ val vibrator = if (Build.VERSION.SDK_INT >= 31) {
+  (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+ } else {
+  context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+ }
+ if (Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createOneShot(90, VibrationEffect.DEFAULT_AMPLITUDE))
+ else vibrator.vibrate(90)
 }
