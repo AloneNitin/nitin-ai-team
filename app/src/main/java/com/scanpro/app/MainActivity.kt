@@ -42,18 +42,24 @@ class MainActivity:ComponentActivity(){
   var alert by remember{mutableStateOf<String?>(null)};var qrValue by remember{mutableStateOf<String?>(null)}
   var renameItem by remember{mutableStateOf<ScanEntity?>(null)};var renameText by remember{mutableStateOf("")};var deleteItem by remember{mutableStateOf<ScanEntity?>(null)}
   val context= LocalContext.current
-  val importLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){ uri ->
-   if(uri!=null) lifecycleScope.launch {
-    runCatching {
-     withContext(Dispatchers.IO) {
-      val mime=contentResolver.getType(uri).orEmpty()
-      val extension=when(mime) { "application/pdf"->"pdf";"image/png"->"png";else->"jpg" }
-      val target=File(filesDir,"Imported_"+System.currentTimeMillis()+"."+extension)
-      contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } } ?: error("Could not open selected file.")
-      val pages=if(extension=="pdf") ParcelFileDescriptor.open(target,ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> PdfRenderer(fd).use { it.pageCount } } else 1
-      ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=pages,sizeBytes=target.length())
-     }
-    }.onSuccess { dao.insert(it) }.onFailure { alert=it.localizedMessage ?: "Unable to import this file." }
+  val importLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){ uris ->
+   if(uris.isNotEmpty()) lifecycleScope.launch {
+    uris.forEach { uri ->
+     runCatching {
+      withContext(Dispatchers.IO) {
+       val mime=contentResolver.getType(uri).orEmpty()
+       val extension=when(mime) { "application/pdf"->"pdf";"image/png"->"png";"image/jpeg"->"jpg";else->error("Unsupported file type: "+mime) }
+       val target=File(filesDir,"Imported_"+System.currentTimeMillis()+"_"+(uri.lastPathSegment?.hashCode()?.toUInt()?.toString(16) ?: "file")+"."+extension)
+       try {
+        contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } } ?: error("Could not open selected file.")
+        check(target.exists() && target.length()>0) { "The selected file was empty." }
+        val pages=if(extension=="pdf") ParcelFileDescriptor.open(target,ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> PdfRenderer(fd).use { it.pageCount } } else 1
+        check(pages>0) { "The selected PDF has no pages." }
+        ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=pages,sizeBytes=target.length())
+       } catch(error:Throwable) { target.delete();throw error }
+      }
+     }.onSuccess { dao.insert(it) }.onFailure { alert=it.localizedMessage ?: "Unable to import one of the selected files." }
+    }
    }
   }
   val scanLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()){result->
