@@ -40,7 +40,7 @@ class MainActivity:ComponentActivity(){
     val data=GmsDocumentScanningResult.fromActivityResultIntent(result.data)
     val pdfUri=data?.pdf?.uri
     if(pdfUri!=null){val target=File(filesDir,"Scan_"+System.currentTimeMillis()+".pdf");contentResolver.openInputStream(pdfUri)?.use{input->target.outputStream().use{input.copyTo(it)}}
-     lifecycleScope.launch{dao.insert(ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=data.pdf?.pageCount?:1,sizeBytes=target.length()))}
+     lifecycleScope.launch{dao.insert(ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=data?.pdf?.pageCount?:1,sizeBytes=target.length()))}
     } else alert="The scanner did not return a PDF."
    }
   }
