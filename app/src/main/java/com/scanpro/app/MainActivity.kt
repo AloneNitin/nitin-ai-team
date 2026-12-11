@@ -60,8 +60,19 @@ class MainActivity:ComponentActivity(){
    if(result.resultCode==RESULT_OK&&result.data!=null){
     val data=GmsDocumentScanningResult.fromActivityResultIntent(result.data)
     val pdfUri=data?.pdf?.uri
-    if(pdfUri!=null){val target=File(filesDir,"Scan_"+System.currentTimeMillis()+".pdf");contentResolver.openInputStream(pdfUri)?.use{input->target.outputStream().use{input.copyTo(it)}}
-     lifecycleScope.launch{dao.insert(ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=data?.pdf?.pageCount?:1,sizeBytes=target.length()))}
+    if(pdfUri!=null){
+     lifecycleScope.launch {
+      runCatching {
+       withContext(Dispatchers.IO) {
+        val target=File(filesDir,"Scan_"+System.currentTimeMillis()+".pdf")
+        try {
+         contentResolver.openInputStream(pdfUri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } } ?: error("The scanner PDF could not be opened.")
+         check(target.exists() && target.length()>0) { "The scanner returned an empty PDF." }
+         ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=data?.pdf?.pageCount?:1,sizeBytes=target.length())
+        } catch(error:Throwable) { target.delete();throw error }
+       }
+      }.onSuccess { dao.insert(it) }.onFailure { alert=it.localizedMessage ?: "Could not save scanned PDF." }
+     }
     } else {
      val pages=data?.pages.orEmpty()
      if(pages.isNotEmpty()) lifecycleScope.launch {
