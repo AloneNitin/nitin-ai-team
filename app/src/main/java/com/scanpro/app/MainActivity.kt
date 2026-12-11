@@ -1,33 +1,26 @@
 package com.scanpro.app
-
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-
-class MainActivity : ComponentActivity() {
- override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { ScanProApp() } }
-}
-
-@Composable private fun ScanProApp() {
- var page by remember { mutableStateOf("Home") }
- MaterialTheme(colorScheme=lightColorScheme(background=Color.White,surface=Color.White)) {
-  Scaffold(bottomBar={NavigationBar { listOf("Scan","Files","Settings").forEach { label -> NavigationBarItem(selected=page==label,onClick={page=label},icon={Icon(when(label){"Files"->Icons.Default.Folder;"Settings"->Icons.Default.Settings;else->Icons.Default.DocumentScanner},null)},label={Text(label)}) } }}) { pad ->
-   when(page) {
-    "Scan" -> Column(Modifier.fillMaxSize().background(Color.White).padding(pad).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) { Text("ScanPro",style=MaterialTheme.typography.headlineLarge); Button(onClick={},modifier=Modifier.fillMaxWidth().height(110.dp)){Icon(Icons.Default.DocumentScanner,null);Spacer(Modifier.width(8.dp));Text("Scan Document")}; OutlinedButton(onClick={},modifier=Modifier.fillMaxWidth().height(90.dp)){Icon(Icons.Default.QrCodeScanner,null);Spacer(Modifier.width(8.dp));Text("Scan QR Code")};Text("Recent Scans",style=MaterialTheme.typography.titleLarge);Text("Your scans will appear here.") }
-    "Files" -> Column(Modifier.padding(pad).padding(20.dp)){Text("Files",style=MaterialTheme.typography.headlineLarge);Text("Your saved PDFs and images will appear here.")}
-    else -> Column(Modifier.padding(pad).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("Settings",style=MaterialTheme.typography.headlineLarge);Text("Default Filter: Color / B&W");Text("Default Format: PDF / JPG");Text("Auto Capture");Text("Language: English / Hindi / Punjabi");Text("ScanPro • Version 1.0")}
-   }
-  }
- }
-}
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.scanpro.app.data.*
+import com.scanpro.app.utils.ScannerHelper
+import kotlinx.coroutines.launch
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);val dao=ScanDatabase.get(this).scanDao();setContent{val scans by dao.observeAll().collectAsStateWithLifecycle(emptyList());var tab by remember{mutableStateOf("Scan")};var alert by remember{mutableStateOf<String?>(null)};var activePdf by remember{mutableStateOf("")};val scanner=rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()){r->if(r.resultCode==RESULT_OK&&r.data!=null){val result=GmsDocumentScanningResult.fromActivityResultIntent(r.data);val uri=result?.pdf?.uri;if(uri!=null){val f=File(filesDir,"Scan_"+System.currentTimeMillis()+".pdf");contentResolver.openInputStream(uri)?.use{input->f.outputStream().use{input.copyTo(it)}};lifecycleScope.launch{dao.insert(ScanEntity(title=f.nameWithoutExtension,filePath=f.absolutePath,pageCount=result.pdf?.pageCount?:1,sizeBytes=f.length()))}}}};MaterialTheme(colorScheme=lightColorScheme()){Scaffold(bottomBar={NavigationBar{listOf("Scan","Files","Settings").forEach{n->NavigationBarItem(selected=tab==n,onClick={tab=n},icon={Icon(when(n){"Files"->Icons.Default.Folder;"Settings"->Icons.Default.Settings;else->Icons.Default.DocumentScanner},null)},label={Text(n)})}}}){padding->Column(Modifier.fillMaxSize().padding(padding).padding(18.dp)){when(tab){"Scan"->{Text("ScanPro",style=MaterialTheme.typography.headlineLarge);Spacer(Modifier.height(18.dp));Button(onClick={GmsDocumentScanning.getClient(ScannerHelper.options()).getStartScanIntent(this@MainActivity).addOnSuccessListener{scanner.launch(IntentSenderRequest.Builder(it).build())}.addOnFailureListener{alert=it.localizedMessage}},modifier=Modifier.fillMaxWidth().height(110.dp)){Icon(Icons.Default.DocumentScanner,null);Spacer(Modifier.width(10.dp));Text("Scan Document")};Spacer(Modifier.height(10.dp));OutlinedButton(onClick={alert="QR scanner is the next implementation stage."},modifier=Modifier.fillMaxWidth().height(90.dp)){Icon(Icons.Default.QrCodeScanner,null);Spacer(Modifier.width(10.dp));Text("Scan QR Code")};Text("Recent Scans",style=MaterialTheme.typography.titleLarge);LazyColumn{items(scans){s->ListItem(headlineContent={Text(s.title)},supportingContent={Text(DateFormat.getDateInstance().format(Date(s.createdAt))+" • "+s.pageCount+" page(s)")},leadingContent={Icon(Icons.Default.PictureAsPdf,null)},trailingContent={IconButton(onClick={activePdf=s.filePath;alert="Saved PDF: "+s.filePath}){Icon(Icons.Default.OpenInNew,null)}})}}};"Files"->{Text("Files",style=MaterialTheme.typography.headlineLarge);scans.forEach{s->ListItem(headlineContent={Text(s.title)},supportingContent={Text(s.filePath)},trailingContent={IconButton(onClick={lifecycleScope.launch{dao.delete(s.id);File(s.filePath).delete()}}){Icon(Icons.Default.Delete,null)}})}};"Settings"->{Text("Settings",style=MaterialTheme.typography.headlineLarge);Text("Default Filter: Color / B&W");Text("Default Format: PDF / JPG");Text("Auto Capture: enabled in Google ML Kit scanner");Text("Language: English / Hindi / Punjabi");Text("ScanPro • Version 1.0")}}}};alert?.let{AlertDialog(onDismissRequest={alert=null},title={Text("ScanPro")},text={Text(it)},confirmButton={TextButton(onClick={alert=null}){Text("OK")}})}}}}}
