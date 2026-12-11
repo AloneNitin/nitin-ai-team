@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -290,7 +291,7 @@ fun FilesScreen(scans: List<ScanEntity>, onImport:()->Unit, onOpen:(String)->Uni
     gridItems(visible,key={it.id}) { item ->
      Card(Modifier.fillMaxWidth()) {
       Column(Modifier.padding(10.dp)) {
-       Icon(if(item.filePath.endsWith(".pdf",true)) Icons.Default.PictureAsPdf else Icons.Default.Image,null,Modifier.size(32.dp),tint=MaterialTheme.colorScheme.primary)
+       FileThumbnail(item.filePath,Modifier.fillMaxWidth().height(112.dp))
        Text(item.title,style=MaterialTheme.typography.titleSmall,maxLines=2,minLines=2)
        if(!File(item.filePath).exists()) Text("File missing",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelSmall)
        Text("${item.sizeBytes/1024} KB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -325,6 +326,38 @@ fun FilesScreen(scans: List<ScanEntity>, onImport:()->Unit, onOpen:(String)->Uni
  }
 }
 
+@Composable
+private fun FileThumbnail(path:String,modifier:Modifier=Modifier) {
+ val bitmap by produceState<Bitmap?>(initialValue=null,key1=path) {
+  value=withContext(Dispatchers.IO) {
+   runCatching {
+    val file=File(path)
+    if(!file.exists()) return@runCatching null
+    if(file.extension.equals("pdf",true)) {
+     ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+      PdfRenderer(descriptor).use { renderer ->
+       if(renderer.pageCount==0) null else renderer.openPage(0).use { page ->
+        val width=260
+        val height=(width.toFloat()*page.height/page.width).toInt().coerceAtLeast(1)
+        Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888).also { page.render(it,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
+       }
+      }
+     }
+    } else {
+     val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+     BitmapFactory.decodeFile(path,bounds)
+     val sample=generateSequence(1){it*2}.takeWhile { bounds.outWidth/it>520 || bounds.outHeight/it>520 }.lastOrNull() ?: 1
+     BitmapFactory.decodeFile(path,BitmapFactory.Options().apply { inSampleSize=sample;inPreferredConfig=Bitmap.Config.RGB_565 })
+    }
+   }.getOrNull()
+  }
+ }
+ DisposableEffect(bitmap) { onDispose { bitmap?.takeIf { !it.isRecycled }?.recycle() } }
+ Box(modifier,contentAlignment=Alignment.Center) {
+  if(bitmap!=null) Image(bitmap!!.asImageBitmap(),contentDescription="Document thumbnail",modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+  else Icon(if(path.endsWith(".pdf",true)) Icons.Default.PictureAsPdf else Icons.Default.Image,null,Modifier.size(36.dp),tint=MaterialTheme.colorScheme.primary)
+ }
+}
 @Composable
 fun SettingsScreen() {
  val context= LocalContext.current
