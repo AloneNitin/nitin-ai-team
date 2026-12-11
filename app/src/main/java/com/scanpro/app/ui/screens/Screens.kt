@@ -268,7 +268,10 @@ fun FilesScreen(scans: List<ScanEntity>, onImport:()->Unit, onOpen:(String)->Uni
  }.let{when(sort){"Name"->it.sortedBy{f->f.title.lowercase()};"Largest"->it.sortedByDescending{f->f.sizeBytes};"Smallest"->it.sortedBy{f->f.sizeBytes};"Oldest"->it.sortedBy{f->f.createdAt};else->it.sortedByDescending{f->f.createdAt}}}
  Column(Modifier.fillMaxSize().padding(16.dp)) {
   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-   Text("Your files",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+   Column {
+    Text("Your files",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+    Text("${scans.size} documents · ${scans.sumOf { it.sizeBytes }/1024} KB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   }
    FilledTonalButton(onClick=onImport) { Icon(Icons.Default.FileOpen,null);Spacer(Modifier.width(6.dp));Text("Import") }
   }
   OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search files")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
@@ -378,7 +381,11 @@ fun SettingsScreen() {
   if(settings.language=="ਪੰਜਾਬੀ") Text("Punjabi OCR is not yet available in the current recognition engine; English OCR will be used.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
   HorizontalDivider(Modifier.padding(vertical=12.dp))
   Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Auto capture preference");Text("Remember this preference for supported scanner flows",style=MaterialTheme.typography.bodySmall)};Switch(checked=settings.autoCapture,onCheckedChange={v->scope.launch{repo.update(settings.copy(autoCapture=v))}})}
-  Spacer(Modifier.height(20.dp));Text("ScanPro · Version 1.0",color=MaterialTheme.colorScheme.onSurfaceVariant)
+  HorizontalDivider(Modifier.padding(vertical=16.dp))
+  Text("Privacy",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+  Text("Scanned files are saved in this app private storage. Imported documents are copied into ScanPro so they remain available in your library. Sharing sends a copy through the app you choose.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+  Spacer(Modifier.height(20.dp))
+  Text("ScanPro · Version 1.0",color=MaterialTheme.colorScheme.onSurfaceVariant)
  }
 }
 
