@@ -149,6 +149,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit) {
  var previewBitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
  var currentPage by remember(path) { mutableIntStateOf(0) }
  var totalPages by remember(path) { mutableIntStateOf(0) }
+ DisposableEffect(previewBitmap) { onDispose { previewBitmap?.takeIf { !it.isRecycled }?.recycle() } }
  LaunchedEffect(path, currentPage) {
   val rendered = withContext(Dispatchers.IO) {
    runCatching {
