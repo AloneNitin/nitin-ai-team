@@ -1,33 +1,67 @@
 package com.scanpro.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.scanpro.app.data.*
+import com.scanpro.app.ui.screens.*
+import com.scanpro.app.utils.ScannerHelper
+import kotlinx.coroutines.launch
+import java.io.File
 
-class MainActivity : ComponentActivity() {
- override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { ScanProApp() } }
-}
-
-@Composable private fun ScanProApp() {
- var page by remember { mutableStateOf("Home") }
- MaterialTheme(colorScheme=lightColorScheme(background=Color.White,surface=Color.White)) {
-  Scaffold(bottomBar={NavigationBar { listOf("Scan","Files","Settings").forEach { label -> NavigationBarItem(selected=page==label,onClick={page=label},icon={Icon(when(label){"Files"->Icons.Default.Folder;"Settings"->Icons.Default.Settings;else->Icons.Default.DocumentScanner},null)},label={Text(label)}) } }}) { pad ->
-   when(page) {
-    "Scan" -> Column(Modifier.fillMaxSize().background(Color.White).padding(pad).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) { Text("ScanPro",style=MaterialTheme.typography.headlineLarge); Button(onClick={},modifier=Modifier.fillMaxWidth().height(110.dp)){Icon(Icons.Default.DocumentScanner,null);Spacer(Modifier.width(8.dp));Text("Scan Document")}; OutlinedButton(onClick={},modifier=Modifier.fillMaxWidth().height(90.dp)){Icon(Icons.Default.QrCodeScanner,null);Spacer(Modifier.width(8.dp));Text("Scan QR Code")};Text("Recent Scans",style=MaterialTheme.typography.titleLarge);Text("Your scans will appear here.") }
-    "Files" -> Column(Modifier.padding(pad).padding(20.dp)){Text("Files",style=MaterialTheme.typography.headlineLarge);Text("Your saved PDFs and images will appear here.")}
-    else -> Column(Modifier.padding(pad).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("Settings",style=MaterialTheme.typography.headlineLarge);Text("Default Filter: Color / B&W");Text("Default Format: PDF / JPG");Text("Auto Capture");Text("Language: English / Hindi / Punjabi");Text("ScanPro • Version 1.0")}
+class MainActivity:ComponentActivity(){
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);val dao=ScanDatabase.get(this).scanDao();setContent{ScanProApp(dao)}}
+ @OptIn(ExperimentalMaterial3Api::class)
+ @Composable private fun ScanProApp(dao:ScanDao){
+  val scans by dao.observeAll().collectAsStateWithLifecycle(emptyList())
+  var tab by remember{mutableStateOf("Scan")};var route by remember{mutableStateOf("home")};var selected by remember{mutableStateOf("")}
+  var alert by remember{mutableStateOf<String?>(null)};var qrValue by remember{mutableStateOf<String?>(null)}
+  var renameItem by remember{mutableStateOf<ScanEntity?>(null)};var renameText by remember{mutableStateOf("")}
+  val context= LocalContext.current
+  val scanLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()){result->
+   if(result.resultCode==RESULT_OK&&result.data!=null){
+    val data=GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+    val pdfUri=data?.pdf?.uri
+    if(pdfUri!=null){val target=File(filesDir,"Scan_"+System.currentTimeMillis()+".pdf");contentResolver.openInputStream(pdfUri)?.use{input->target.outputStream().use{input.copyTo(it)}}
+     lifecycleScope.launch{dao.insert(ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=data.pdf?.pageCount?:1,sizeBytes=target.length()))}
+    } else alert="The scanner did not return a PDF."
    }
+  }
+  fun launchDocumentScanner(){GmsDocumentScanning.getClient(ScannerHelper.options()).getStartScanIntent(this@MainActivity).addOnSuccessListener{sender->scanLauncher.launch(IntentSenderRequest.Builder(sender).build())}.addOnFailureListener{alert=it.localizedMessage?: "Unable to start document scanner."}}
+  fun share(item:ScanEntity){val file=File(item.filePath);if(file.exists()){val uri=androidx.core.content.FileProvider.getUriForFile(context,"com.scanpro.app.provider",file);val send=Intent(Intent.ACTION_SEND).apply{type="application/pdf";putExtra(Intent.EXTRA_STREAM,uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)};startActivity(Intent.createChooser(send,"Share scan"))}else alert="This file is no longer available."}
+  MaterialTheme(colorScheme=lightColorScheme()){
+   Scaffold(bottomBar={if(route=="home")NavigationBar{listOf("Scan","Files","Settings").forEach{n->NavigationBarItem(selected=tab==n,onClick={tab=n},icon={Icon(when(n){"Files"->Icons.Default.Folder;"Settings"->Icons.Default.Settings;else->Icons.Default.DocumentScanner},null)},label={Text(n)})}}}){padding->
+    Box(Modifier.fillMaxSize().padding(padding)){
+     when{
+      route=="scanner"->ScannerScreen(onCancel={route="home"},onStartScan={launchDocumentScanner()})
+      route=="qr"->QrScannerScreen(onBack={route="home"},onResult={qrValue=it;alert="QR_RESULT"})
+      route=="pdf"->PdfViewerScreen(selected,{route="home"},{scans.firstOrNull{it.filePath==selected}?.let{share(it)}})
+      tab=="Files"->FilesScreen(scans,onOpen={selected=it.filePath;route="pdf"},onDelete={item->lifecycleScope.launch{dao.delete(item.id);File(item.filePath).delete()}},onRename={renameItem=it;renameText=it.title},onShare={share(it)})
+      tab=="Settings"->SettingsScreen()
+      else->HomeScreen(scans,onScan={route="scanner"},onQr={route="qr"},onOpen={selected=it.filePath;route="pdf"})
+     }
+    }
+   }
+   if(alert=="QR_RESULT"&&qrValue!=null){AlertDialog(onDismissRequest={alert=null;qrValue=null},title={Text("Code detected")},text={Text(qrValue.orEmpty())},confirmButton={Row{TextButton(onClick={val clip=android.content.ClipData.newPlainText("Scanned code",qrValue);(getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip);alert=null;qrValue=null}){Text("Copy")};TextButton(onClick={val value=qrValue.orEmpty();if(value.startsWith("http://")||value.startsWith("https://"))startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(value))) else alert="This code is text, not a web link."}){Text("Open")};TextButton(onClick={val send=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,qrValue)};startActivity(Intent.createChooser(send,"Share code"));alert=null;qrValue=null}){Text("Share")}}})}
+   else if(alert!=null){AlertDialog(onDismissRequest={alert=null},title={Text("ScanPro")},text={Text(alert.orEmpty())},confirmButton={TextButton(onClick={alert=null}){Text("OK")}})}
+   renameItem?.let{item->AlertDialog(onDismissRequest={renameItem=null},title={Text("Rename scan")},text={OutlinedTextField(renameText,{renameText=it},label={Text("File name")})},confirmButton={TextButton(onClick={val clean=renameText.trim().ifBlank{item.title};lifecycleScope.launch{dao.rename(item.id,clean)};renameItem=null}){Text("Save")}},dismissButton={TextButton(onClick={renameItem=null}){Text("Cancel")}})}
   }
  }
 }
