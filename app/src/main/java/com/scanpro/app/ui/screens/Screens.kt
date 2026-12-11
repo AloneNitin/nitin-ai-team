@@ -252,7 +252,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
 }
 
 @Composable
-fun FilesScreen(scans: List<ScanEntity>, onOpen:(String)->Unit, onDelete:(ScanEntity)->Unit, onRename:(ScanEntity)->Unit, onShare:(ScanEntity)->Unit, onDuplicate:(ScanEntity)->Unit) {
+fun FilesScreen(scans: List<ScanEntity>, onImport:()->Unit, onOpen:(String)->Unit, onDelete:(ScanEntity)->Unit, onRename:(ScanEntity)->Unit, onShare:(ScanEntity)->Unit, onDuplicate:(ScanEntity)->Unit) {
  var query by remember { mutableStateOf("") }
  var sort by remember { mutableStateOf("Newest") }
  var grid by remember { mutableStateOf(false) }
@@ -265,7 +265,10 @@ fun FilesScreen(scans: List<ScanEntity>, onOpen:(String)->Unit, onDelete:(ScanEn
   }
  }.let{when(sort){"Name"->it.sortedBy{f->f.title.lowercase()};"Largest"->it.sortedByDescending{f->f.sizeBytes};"Smallest"->it.sortedBy{f->f.sizeBytes};"Oldest"->it.sortedBy{f->f.createdAt};else->it.sortedByDescending{f->f.createdAt}}}
  Column(Modifier.fillMaxSize().padding(16.dp)) {
-  Text("Your files",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+   Text("Your files",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+   FilledTonalButton(onClick=onImport) { Icon(Icons.Default.FileOpen,null);Spacer(Modifier.width(6.dp));Text("Import") }
+  }
   OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search files")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
   Row(verticalAlignment=Alignment.CenterVertically) {
    listOf("All","PDF","Images").forEach { value -> FilterChip(selected=typeFilter==value,onClick={typeFilter=value},label={Text(value)},modifier=Modifier.padding(end=6.dp)) }
