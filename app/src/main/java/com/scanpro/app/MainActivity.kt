@@ -67,7 +67,7 @@ class MainActivity:ComponentActivity(){
       route=="pdf"->PdfViewerScreen(selected,{route="home"},{scans.firstOrNull{it.filePath==selected}?.let{share(it)}},appSettings.language)
       tab=="Files"->FilesScreen(scans,onOpen={selected=it;route="pdf"},onDelete={item->lifecycleScope.launch{dao.delete(item.id);File(item.filePath).delete()}},onRename={renameItem=it;renameText=it.title},onShare={share(it)},onDuplicate={duplicate(it)})
       tab=="Settings"->SettingsScreen()
-      else->HomeScreen(scans,onScan={route="scanner"},onQr={route="qr"},onOpen={selected=it.filePath;route="pdf"})
+      else->HomeScreen(scans,onScan={route="scanner"},onQr={route="qr"},onOpen={selected=it;route="pdf"})
      }
     }
    }
