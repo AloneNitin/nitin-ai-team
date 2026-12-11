@@ -93,7 +93,7 @@ class MainActivity:ComponentActivity(){
    }
   }
   fun launchDocumentScanner(){lifecycleScope.launch{val preferences=ScanPreferences(context).settings.first();GmsDocumentScanning.getClient(ScannerHelper.options(preferences.format)).getStartScanIntent(this@MainActivity).addOnSuccessListener{sender->scanLauncher.launch(IntentSenderRequest.Builder(sender).build())}.addOnFailureListener{alert=it.localizedMessage?: "Unable to start document scanner."}}}
-  fun share(item:ScanEntity){val file=File(item.filePath);if(file.exists()){val uri=androidx.core.content.FileProvider.getUriForFile(context,"com.scanpro.app.provider",file);val send=Intent(Intent.ACTION_SEND).apply{type=if(file.extension.equals("jpg",true)||file.extension.equals("jpeg",true)) "image/jpeg" else "application/pdf";putExtra(Intent.EXTRA_STREAM,uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)};startActivity(Intent.createChooser(send,"Share scan"))}else alert="This file is no longer available."}
+  fun share(item:ScanEntity){val file=File(item.filePath);if(file.exists()){val uri=androidx.core.content.FileProvider.getUriForFile(context,"com.scanpro.app.provider",file);val send=Intent(Intent.ACTION_SEND).apply{type=when(file.extension.lowercase()) { "jpg","jpeg"->"image/jpeg";"png"->"image/png";else->"application/pdf" };putExtra(Intent.EXTRA_STREAM,uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)};startActivity(Intent.createChooser(send,"Share scan"))}else alert="This file is no longer available."}
   fun renameScan(item:ScanEntity,newTitle:String){lifecycleScope.launch{
    runCatching {
     withContext(Dispatchers.IO) {

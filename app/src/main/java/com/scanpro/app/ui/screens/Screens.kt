@@ -229,14 +229,14 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
   }
   Spacer(Modifier.height(16.dp))
   Button(onClick=onShare,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Share,null);Spacer(Modifier.width(8.dp));Text("Share document")}
-  if(!isImage) OutlinedButton(enabled=!busy,onClick={
+  OutlinedButton(enabled=!busy,onClick={
    busy=true;error=null
    scope.launch {
     try { extracted=PdfOcrHelper.extractText(context,path,language) }
-    catch(e:Exception) { error=e.localizedMessage ?: "Could not read text from this PDF." }
+    catch(e:Exception) { error=e.localizedMessage ?: "Could not recognize text from this file." }
     finally { busy=false }
    }
-  },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.TextFields,null);Spacer(Modifier.width(8.dp));Text(if(busy)"Recognizing text…" else "Extract text (OCR)")}
+  },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.TextFields,null);Spacer(Modifier.width(8.dp));Text(if(busy)"Recognizing text…" else if(isImage) "Extract text from image (OCR)" else "Extract text (OCR)")}
   if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
   error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(top=8.dp)) }
   extracted?.let { result ->
