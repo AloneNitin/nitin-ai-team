@@ -40,7 +40,7 @@ class MainActivity:ComponentActivity(){
   val appSettings by ScanPreferences(LocalContext.current).settings.collectAsStateWithLifecycle(ScanSettings())
   var tab by remember{mutableStateOf("Scan")};var route by remember{mutableStateOf("home")};var selected by remember{mutableStateOf("")}
   var alert by remember{mutableStateOf<String?>(null)};var qrValue by remember{mutableStateOf<String?>(null)}
-  var renameItem by remember{mutableStateOf<ScanEntity?>(null)};var renameText by remember{mutableStateOf("")}
+  var renameItem by remember{mutableStateOf<ScanEntity?>(null)};var renameText by remember{mutableStateOf("")};var deleteItem by remember{mutableStateOf<ScanEntity?>(null)}
   val context= LocalContext.current
   val importLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){ uri ->
    if(uri!=null) lifecycleScope.launch {
@@ -113,7 +113,7 @@ class MainActivity:ComponentActivity(){
       route=="scanner"->ScannerScreen(onCancel={route="home"},onStartScan={launchDocumentScanner()})
       route=="qr"->QrScannerScreen(onBack={route="home"},onResult={qrValue=it;alert="QR_RESULT"})
       route=="pdf"->PdfViewerScreen(selected,{route="home"},{scans.firstOrNull{it.filePath==selected}?.let{share(it)}},appSettings.language)
-      tab=="Files"->FilesScreen(scans,onImport={importLauncher.launch(arrayOf("application/pdf","image/jpeg","image/png"))},onOpen={selected=it;route="pdf"},onDelete={item->lifecycleScope.launch{dao.delete(item.id);File(item.filePath).delete()}},onRename={renameItem=it;renameText=it.title},onShare={share(it)},onDuplicate={duplicate(it)})
+      tab=="Files"->FilesScreen(scans,onImport={importLauncher.launch(arrayOf("application/pdf","image/jpeg","image/png"))},onOpen={selected=it;route="pdf"},onDelete={item->deleteItem=item},onRename={renameItem=it;renameText=it.title},onShare={share(it)},onDuplicate={duplicate(it)})
       tab=="Settings"->SettingsScreen()
       else->HomeScreen(scans,onScan={route="scanner"},onQr={route="qr"},onOpen={selected=it;route="pdf"})
      }
@@ -121,6 +121,15 @@ class MainActivity:ComponentActivity(){
    }
    if(alert=="QR_RESULT"&&qrValue!=null){AlertDialog(onDismissRequest={alert=null;qrValue=null},title={Text("Code detected")},text={Text(qrValue.orEmpty())},confirmButton={Row{TextButton(onClick={val clip=android.content.ClipData.newPlainText("Scanned code",qrValue);(getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip);alert=null;qrValue=null}){Text("Copy")};TextButton(onClick={val value=qrValue.orEmpty();if(value.startsWith("http://")||value.startsWith("https://"))startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(value))) else alert="This code is text, not a web link."}){Text("Open")};TextButton(onClick={val send=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,qrValue)};startActivity(Intent.createChooser(send,"Share code"));alert=null;qrValue=null}){Text("Share")}}})}
    else if(alert!=null){AlertDialog(onDismissRequest={alert=null},title={Text("ScanPro")},text={Text(alert.orEmpty())},confirmButton={TextButton(onClick={alert=null}){Text("OK")}})}
+   deleteItem?.let { item ->
+    AlertDialog(onDismissRequest={deleteItem=null},title={Text("Delete document?")},text={Text("This permanently deletes \""+item.title+"\" and its saved file from ScanPro.")},confirmButton={TextButton(onClick={
+     lifecycleScope.launch {
+      withContext(Dispatchers.IO) { File(item.filePath).let { if(it.exists()) check(it.delete()) { "Could not delete the document file." } } }
+      dao.delete(item.id)
+     }
+     deleteItem=null
+    }) { Text("Delete",color=MaterialTheme.colorScheme.error) }},dismissButton={TextButton(onClick={deleteItem=null}){Text("Cancel")}})
+   }
    renameItem?.let{item->AlertDialog(onDismissRequest={renameItem=null},title={Text("Rename scan")},text={OutlinedTextField(renameText,{renameText=it},label={Text("File name")},singleLine=true)},confirmButton={TextButton(onClick={renameScan(item,renameText);renameItem=null}){Text("Save")}},dismissButton={TextButton(onClick={renameItem=null}){Text("Cancel")}})}
   }
  }
