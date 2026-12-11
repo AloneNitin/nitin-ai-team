@@ -10,5 +10,5 @@ interface ScanDao {
  @Query("SELECT * FROM scans ORDER BY createdAt DESC") fun observeAll(): Flow<List<ScanEntity>>
  @Insert suspend fun insert(item: ScanEntity): Long
  @Query("DELETE FROM scans WHERE id = :id") suspend fun delete(id: Long)
- @Query("UPDATE scans SET title = :title WHERE id = :id") suspend fun rename(id: Long, title: String)
+ @Query("UPDATE scans SET title = :title, filePath = :filePath, sizeBytes = :sizeBytes WHERE id = :id") suspend fun renameAndMove(id: Long, title: String, filePath: String, sizeBytes: Long)
 }
