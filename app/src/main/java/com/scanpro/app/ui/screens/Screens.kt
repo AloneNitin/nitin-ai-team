@@ -1,6 +1,10 @@
 package com.scanpro.app.ui.screens
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import android.widget.ImageView
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -15,6 +19,8 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -136,6 +142,8 @@ fun QrScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit) {
 fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit) {
  val context=LocalContext.current
  val scope= rememberCoroutineScope()
+ var previewBitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
+ LaunchedEffect(path) { previewBitmap = withContext(Dispatchers.IO) { runCatching { val fd=ParcelFileDescriptor.open(File(path),ParcelFileDescriptor.MODE_READ_ONLY); PdfRenderer(fd).use { renderer -> if(renderer.pageCount>0) renderer.openPage(0).use { page -> val w=1000; val h=(w.toFloat()*page.height/page.width).toInt().coerceAtLeast(1); Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).also { page.render(it,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) } } else null }.also { fd.close() } }.getOrNull() } }
  var extracted by remember(path) { mutableStateOf<String?>(null) }
  var busy by remember(path) { mutableStateOf(false) }
  var error by remember(path) { mutableStateOf<String?>(null) }
@@ -145,6 +153,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit) {
   Icon(Icons.Default.PictureAsPdf,null,Modifier.size(64.dp),tint=MaterialTheme.colorScheme.primary)
   Text("PDF document",style=MaterialTheme.typography.headlineSmall)
   Text("${File(path).length()/1024} KB · ${File(path).absolutePath}",color=MaterialTheme.colorScheme.onSurfaceVariant)
+  previewBitmap?.let { bitmap -> AndroidView(factory={ImageView(it).apply { scaleType=ImageView.ScaleType.FIT_CENTER; adjustViewBounds=true }},update={it.setImageBitmap(bitmap)},modifier=Modifier.fillMaxWidth().heightIn(max=280.dp)) }
   Spacer(Modifier.height(16.dp))
   Button(onClick=onShare,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Share,null);Spacer(Modifier.width(8.dp));Text("Share PDF")}
   OutlinedButton(enabled=!busy,onClick={
