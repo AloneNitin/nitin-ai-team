@@ -174,6 +174,9 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
   previewBitmap=rendered.second
  }
  var extracted by remember(path) { mutableStateOf<String?>(null) }
+ val textExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+  if (uri != null && extracted != null) runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(extracted.orEmpty()) } }
+ }
  var busy by remember(path) { mutableStateOf(false) }
  var error by remember(path) { mutableStateOf<String?>(null) }
  Column(Modifier.fillMaxSize().padding(20.dp)) {
@@ -205,7 +208,10 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
   extracted?.let { result ->
    Text("Recognized text",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(top=16.dp))
    Card(Modifier.fillMaxWidth().weight(1f,false)) { SelectionContainer { Text(result,Modifier.padding(12.dp),style=MaterialTheme.typography.bodyMedium) } }
-   TextButton(onClick={val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Extracted text",result))}) { Icon(Icons.Default.ContentCopy,null);Text("Copy text") }
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+    TextButton(onClick={val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Extracted text",result))}) { Icon(Icons.Default.ContentCopy,null);Text("Copy text") }
+    TextButton(onClick={textExportLauncher.launch(File(path).nameWithoutExtension+"_text.txt")}) { Icon(Icons.Default.SaveAlt,null);Text("Save text") }
+   }
   }
  }
 }
