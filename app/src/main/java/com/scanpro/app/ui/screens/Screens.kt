@@ -29,6 +29,11 @@ import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -152,6 +157,9 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
  val scope= rememberCoroutineScope()
  val isImage = path.endsWith(".jpg",true) || path.endsWith(".jpeg",true) || path.endsWith(".png",true)
  var previewBitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
+ var imageScale by remember(path) { mutableFloatStateOf(1f) }
+ var imageOffsetX by remember(path) { mutableFloatStateOf(0f) }
+ var imageOffsetY by remember(path) { mutableFloatStateOf(0f) }
  var currentPage by remember(path) { mutableIntStateOf(0) }
  var totalPages by remember(path) { mutableIntStateOf(0) }
  DisposableEffect(previewBitmap) { onDispose { previewBitmap?.takeIf { !it.isRecycled }?.recycle() } }
@@ -185,7 +193,16 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
   Icon(if(isImage) Icons.Default.Image else Icons.Default.PictureAsPdf,null,Modifier.size(64.dp),tint=MaterialTheme.colorScheme.primary)
   Text(if(isImage) "Scanned image" else "PDF document",style=MaterialTheme.typography.headlineSmall)
   Text("${File(path).length()/1024} KB · ${File(path).absolutePath}",color=MaterialTheme.colorScheme.onSurfaceVariant)
-  previewBitmap?.let { bitmap -> AndroidView(factory={ImageView(it).apply { scaleType=ImageView.ScaleType.FIT_CENTER; adjustViewBounds=true }},update={it.setImageBitmap(bitmap)},modifier=Modifier.fillMaxWidth().heightIn(max=280.dp)) }
+  previewBitmap?.let { bitmap ->
+   Image(bitmap.asImageBitmap(),contentDescription="Document page",modifier=Modifier.fillMaxWidth().heightIn(max=360.dp).pointerInput(path,currentPage) {
+    detectTransformGestures { _,pan,zoom,_ ->
+     imageScale=(imageScale*zoom).coerceIn(1f,5f)
+     imageOffsetX=if(imageScale==1f) 0f else imageOffsetX+pan.x
+     imageOffsetY=if(imageScale==1f) 0f else imageOffsetY+pan.y
+    }
+   }.graphicsLayer { scaleX=imageScale;scaleY=imageScale;translationX=imageOffsetX;translationY=imageOffsetY })
+   TextButton(onClick={imageScale=1f;imageOffsetX=0f;imageOffsetY=0f}) { Text("Reset zoom") }
+  }
   if(totalPages>0 && !isImage) {
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
     TextButton(enabled=currentPage>0,onClick={currentPage--}) { Icon(Icons.Default.ChevronLeft,null);Text("Previous") }
@@ -221,13 +238,13 @@ fun FilesScreen(scans: List<ScanEntity>, onOpen:(String)->Unit, onDelete:(ScanEn
  var query by remember { mutableStateOf("") }
  var sort by remember { mutableStateOf("Newest") }
  var grid by remember { mutableStateOf(false) }
- val visible=scans.filter{it.title.contains(query,true)}.let{when(sort){"Name"->it.sortedBy{f->f.title.lowercase()};"Largest"->it.sortedByDescending{f->f.sizeBytes};else->it.sortedByDescending{f->f.createdAt}}}
+ val visible=scans.filter{it.title.contains(query,true)}.let{when(sort){"Name"->it.sortedBy{f->f.title.lowercase()};"Largest"->it.sortedByDescending{f->f.sizeBytes};"Smallest"->it.sortedBy{f->f.sizeBytes};"Oldest"->it.sortedBy{f->f.createdAt};else->it.sortedByDescending{f->f.createdAt}}}
  Column(Modifier.fillMaxSize().padding(16.dp)) {
   Text("Your files",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
   OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search files")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
   Row(verticalAlignment=Alignment.CenterVertically) {
    Text("Sort");Spacer(Modifier.width(6.dp))
-   listOf("Newest","Name","Largest").forEach { value -> FilterChip(selected=sort==value,onClick={sort=value},label={Text(value)},modifier=Modifier.padding(end=4.dp)) }
+   listOf("Newest","Oldest","Name","Largest","Smallest").forEach { value -> FilterChip(selected=sort==value,onClick={sort=value},label={Text(value)},modifier=Modifier.padding(end=4.dp)) }
   }
   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
    FilterChip(selected=!grid,onClick={grid=false},label={Text("List")})
