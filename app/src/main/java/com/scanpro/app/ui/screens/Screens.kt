@@ -254,7 +254,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
 }
 
 @Composable
-fun FilesScreen(scans: List<ScanEntity>, onImport:()->Unit, onOpen:(String)->Unit, onDelete:(ScanEntity)->Unit, onDeleteMany:(List<ScanEntity>)->Unit, onRename:(ScanEntity)->Unit, onShare:(ScanEntity)->Unit, onDuplicate:(ScanEntity)->Unit) {
+fun FilesScreen(scans: List<ScanEntity>, onImport:()->Unit, onOpen:(String)->Unit, onDelete:(ScanEntity)->Unit, onDeleteMany:(List<ScanEntity>)->Unit, onShareMany:(List<ScanEntity>)->Unit, onRename:(ScanEntity)->Unit, onShare:(ScanEntity)->Unit, onDuplicate:(ScanEntity)->Unit) {
  var query by remember { mutableStateOf("") }
  var selectedIds by remember { mutableStateOf(setOf<Long>()) }
  var sort by remember { mutableStateOf("Newest") }
@@ -279,6 +279,7 @@ fun FilesScreen(scans: List<ScanEntity>, onImport:()->Unit, onOpen:(String)->Uni
   if(selectedIds.isNotEmpty()) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
    Text("${selectedIds.size} selected",style=MaterialTheme.typography.titleSmall)
    TextButton(onClick={selectedIds=if(selectedIds.size==visible.size) emptySet() else visible.map { it.id }.toSet()}) { Text(if(selectedIds.size==visible.size) "Clear" else "Select all") }
+   TextButton(onClick={onShareMany(scans.filter { it.id in selectedIds });selectedIds=emptySet()}) { Icon(Icons.Default.Share,null);Text("Share") }
    Button(onClick={onDeleteMany(scans.filter { it.id in selectedIds });selectedIds=emptySet()},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)) { Icon(Icons.Default.Delete,null);Text("Delete") }
   }
   Row(verticalAlignment=Alignment.CenterVertically) {

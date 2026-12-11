@@ -100,6 +100,22 @@ class MainActivity:ComponentActivity(){
   }
   fun launchDocumentScanner(){lifecycleScope.launch{val preferences=ScanPreferences(context).settings.first();GmsDocumentScanning.getClient(ScannerHelper.options(preferences.format)).getStartScanIntent(this@MainActivity).addOnSuccessListener{sender->scanLauncher.launch(IntentSenderRequest.Builder(sender).build())}.addOnFailureListener{alert=it.localizedMessage?: "Unable to start document scanner."}}}
   fun share(item:ScanEntity){val file=File(item.filePath);if(file.exists()){val uri=androidx.core.content.FileProvider.getUriForFile(context,"com.scanpro.app.provider",file);val send=Intent(Intent.ACTION_SEND).apply{type=when(file.extension.lowercase()) { "jpg","jpeg"->"image/jpeg";"png"->"image/png";else->"application/pdf" };putExtra(Intent.EXTRA_STREAM,uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)};startActivity(Intent.createChooser(send,"Share scan"))}else alert="This file is no longer available."}
+  fun shareMany(items:List<ScanEntity>){
+   val files=items.map { File(it.filePath) }.filter { it.exists() && it.isFile }
+   if(files.isEmpty()){alert="None of the selected files are available.";return}
+   runCatching {
+    val uris=ArrayList<Uri>(files.map { file -> androidx.core.content.FileProvider.getUriForFile(context,"com.scanpro.app.provider",file) })
+    val types=files.map { file -> when(file.extension.lowercase()) { "jpg","jpeg"->"image/jpeg";"png"->"image/png";"pdf"->"application/pdf";else->"application/octet-stream" } }.distinct()
+    val send=Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+     type=if(types.size==1) types.first() else "*/*"
+     putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris)
+     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+     clipData=android.content.ClipData.newUri(contentResolver,"ScanPro documents",uris.first()).also { clip -> uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) } }
+    }
+    startActivity(Intent.createChooser(send,"Share ${files.size} documents"))
+    if(files.size!=items.size) alert="${items.size-files.size} missing files were skipped."
+   }.onFailure { alert=it.localizedMessage ?: "Could not share selected documents." }
+  }
   fun renameScan(item:ScanEntity,newTitle:String){lifecycleScope.launch{
    runCatching {
     withContext(Dispatchers.IO) {
@@ -133,7 +149,7 @@ class MainActivity:ComponentActivity(){
       route=="scanner"->ScannerScreen(onCancel={route="home"},onStartScan={launchDocumentScanner()})
       route=="qr"->QrScannerScreen(onBack={route="home"},onResult={qrValue=it;alert="QR_RESULT"})
       route=="pdf"->PdfViewerScreen(selected,{route="home"},{scans.firstOrNull{it.filePath==selected}?.let{share(it)}},appSettings.language)
-      tab=="Files"->FilesScreen(scans,onImport={importLauncher.launch(arrayOf("application/pdf","image/jpeg","image/png"))},onOpen={selected=it;route="pdf"},onDelete={item->deleteItem=item},onDeleteMany={items->deleteItems=items},onRename={renameItem=it;renameText=it.title},onShare={share(it)},onDuplicate={duplicate(it)})
+      tab=="Files"->FilesScreen(scans,onImport={importLauncher.launch(arrayOf("application/pdf","image/jpeg","image/png"))},onOpen={selected=it;route="pdf"},onDelete={item->deleteItem=item},onDeleteMany={items->deleteItems=items},onShareMany={items->shareMany(items)},onRename={renameItem=it;renameText=it.title},onShare={share(it)},onDuplicate={duplicate(it)})
       tab=="Settings"->SettingsScreen()
       else->HomeScreen(scans,onScan={route="scanner"},onQr={route="qr"},onOpen={selected=it;route="pdf"})
      }
