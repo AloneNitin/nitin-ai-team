@@ -53,7 +53,7 @@ class MainActivity:ComponentActivity(){
       route=="scanner"->ScannerScreen(onCancel={route="home"},onStartScan={launchDocumentScanner()})
       route=="qr"->QrScannerScreen(onBack={route="home"},onResult={qrValue=it;alert="QR_RESULT"})
       route=="pdf"->PdfViewerScreen(selected,{route="home"},{scans.firstOrNull{it.filePath==selected}?.let{share(it)}})
-      tab=="Files"->FilesScreen(scans,onOpen={selected=it.filePath;route="pdf"},onDelete={item->lifecycleScope.launch{dao.delete(item.id);File(item.filePath).delete()}},onRename={renameItem=it;renameText=it.title},onShare={share(it)})
+      tab=="Files"->FilesScreen(scans,onOpen={selected=it;route="pdf"},onDelete={item->lifecycleScope.launch{dao.delete(item.id);File(item.filePath).delete()}},onRename={renameItem=it;renameText=it.title},onShare={share(it)})
       tab=="Settings"->SettingsScreen()
       else->HomeScreen(scans,onScan={route="scanner"},onQr={route="qr"},onOpen={selected=it.filePath;route="pdf"})
      }
