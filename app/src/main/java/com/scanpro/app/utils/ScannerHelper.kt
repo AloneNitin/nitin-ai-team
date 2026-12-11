@@ -7,6 +7,6 @@ object ScannerHelper {
   .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
   .setGalleryImportAllowed(true)
   .setPageLimit(50)
-  .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF, GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+  .setResultFormats(if (format.equals("JPEG", ignoreCase = true)) GmsDocumentScannerOptions.RESULT_FORMAT_JPEG else GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
   .build()
 }
