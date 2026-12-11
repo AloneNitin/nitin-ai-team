@@ -201,6 +201,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
   Icon(if(isImage) Icons.Default.Image else Icons.Default.PictureAsPdf,null,Modifier.size(64.dp),tint=MaterialTheme.colorScheme.primary)
   Text(if(isImage) "Scanned image" else "PDF document",style=MaterialTheme.typography.headlineSmall)
   Text("${File(path).length()/1024} KB · ${File(path).absolutePath}",color=MaterialTheme.colorScheme.onSurfaceVariant)
+  if(previewBitmap==null) Text(if(File(path).exists()) "Preview unavailable. The file may be damaged or unsupported." else "File not found. It may have been moved or deleted.",color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(vertical=12.dp))
   previewBitmap?.let { bitmap ->
    Image(bitmap.asImageBitmap(),contentDescription="Document page",modifier=Modifier.fillMaxWidth().heightIn(max=360.dp).pointerInput(path,currentPage) {
     detectTransformGestures { _,pan,zoom,_ ->
@@ -226,7 +227,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
    }
   }
   Spacer(Modifier.height(16.dp))
-  Button(onClick=onShare,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Share,null);Spacer(Modifier.width(8.dp));Text("Share PDF")}
+  Button(onClick=onShare,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Share,null);Spacer(Modifier.width(8.dp));Text("Share document")}
   if(!isImage) OutlinedButton(enabled=!busy,onClick={
    busy=true;error=null
    scope.launch {
