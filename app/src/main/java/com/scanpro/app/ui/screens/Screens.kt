@@ -254,8 +254,9 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
 }
 
 @Composable
-fun FilesScreen(scans: List<ScanEntity>, onImport:()->Unit, onOpen:(String)->Unit, onDelete:(ScanEntity)->Unit, onRename:(ScanEntity)->Unit, onShare:(ScanEntity)->Unit, onDuplicate:(ScanEntity)->Unit) {
+fun FilesScreen(scans: List<ScanEntity>, onImport:()->Unit, onOpen:(String)->Unit, onDelete:(ScanEntity)->Unit, onDeleteMany:(List<ScanEntity>)->Unit, onRename:(ScanEntity)->Unit, onShare:(ScanEntity)->Unit, onDuplicate:(ScanEntity)->Unit) {
  var query by remember { mutableStateOf("") }
+ var selectedIds by remember { mutableStateOf(setOf<Long>()) }
  var sort by remember { mutableStateOf("Newest") }
  var grid by remember { mutableStateOf(false) }
  var typeFilter by remember { mutableStateOf("All") }
@@ -275,6 +276,11 @@ fun FilesScreen(scans: List<ScanEntity>, onImport:()->Unit, onOpen:(String)->Uni
    FilledTonalButton(onClick=onImport) { Icon(Icons.Default.FileOpen,null);Spacer(Modifier.width(6.dp));Text("Import") }
   }
   OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search files")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
+  if(selectedIds.isNotEmpty()) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+   Text("${selectedIds.size} selected",style=MaterialTheme.typography.titleSmall)
+   TextButton(onClick={selectedIds=if(selectedIds.size==visible.size) emptySet() else visible.map { it.id }.toSet()}) { Text(if(selectedIds.size==visible.size) "Clear" else "Select all") }
+   Button(onClick={onDeleteMany(scans.filter { it.id in selectedIds });selectedIds=emptySet()},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)) { Icon(Icons.Default.Delete,null);Text("Delete") }
+  }
   Row(verticalAlignment=Alignment.CenterVertically) {
    listOf("All","PDF","Images").forEach { value -> FilterChip(selected=typeFilter==value,onClick={typeFilter=value},label={Text(value)},modifier=Modifier.padding(end=6.dp)) }
   }
@@ -294,6 +300,7 @@ fun FilesScreen(scans: List<ScanEntity>, onImport:()->Unit, onOpen:(String)->Uni
     gridItems(visible,key={it.id}) { item ->
      Card(Modifier.fillMaxWidth()) {
       Column(Modifier.padding(10.dp)) {
+       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.End) { Checkbox(checked=item.id in selectedIds,onCheckedChange={checked->selectedIds=if(checked) selectedIds+item.id else selectedIds-item.id}) }
        FileThumbnail(item.filePath,Modifier.fillMaxWidth().height(112.dp))
        Text(item.title,style=MaterialTheme.typography.titleSmall,maxLines=2,minLines=2)
        if(!File(item.filePath).exists()) Text("File missing",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelSmall)
@@ -314,7 +321,10 @@ fun FilesScreen(scans: List<ScanEntity>, onImport:()->Unit, onOpen:(String)->Uni
     items(visible,key={it.id}) { item ->
      Card(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
       Column {
-       ListItem(headlineContent={Text(item.title)},supportingContent={Text("${item.pageCount} pages · ${item.sizeBytes/1024} KB" + if(File(item.filePath).exists()) "" else " · File missing",color=if(File(item.filePath).exists()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)},leadingContent={Icon(if(item.filePath.endsWith(".pdf",true)) Icons.Default.PictureAsPdf else Icons.Default.Image,null)},modifier=Modifier.clickable{onOpen(item.filePath)})
+       Row(verticalAlignment=Alignment.CenterVertically) {
+        Checkbox(checked=item.id in selectedIds,onCheckedChange={checked->selectedIds=if(checked) selectedIds+item.id else selectedIds-item.id})
+        ListItem(headlineContent={Text(item.title)},supportingContent={Text("${item.pageCount} pages · ${item.sizeBytes/1024} KB" + if(File(item.filePath).exists()) "" else " · File missing",color=if(File(item.filePath).exists()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)},leadingContent={Icon(if(item.filePath.endsWith(".pdf",true)) Icons.Default.PictureAsPdf else Icons.Default.Image,null)},modifier=Modifier.weight(1f).clickable{onOpen(item.filePath)})
+       }
        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
         TextButton(onClick={onShare(item)}){Text("Share")}
         TextButton(onClick={onDuplicate(item)}){Text("Duplicate")}

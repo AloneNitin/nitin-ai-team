@@ -40,7 +40,7 @@ class MainActivity:ComponentActivity(){
   val appSettings by ScanPreferences(LocalContext.current).settings.collectAsStateWithLifecycle(ScanSettings())
   var tab by remember{mutableStateOf("Scan")};var route by remember{mutableStateOf("home")};var selected by remember{mutableStateOf("")}
   var alert by remember{mutableStateOf<String?>(null)};var qrValue by remember{mutableStateOf<String?>(null)}
-  var renameItem by remember{mutableStateOf<ScanEntity?>(null)};var renameText by remember{mutableStateOf("")};var deleteItem by remember{mutableStateOf<ScanEntity?>(null)}
+  var renameItem by remember{mutableStateOf<ScanEntity?>(null)};var renameText by remember{mutableStateOf("")};var deleteItem by remember{mutableStateOf<ScanEntity?>(null)};var deleteItems by remember{mutableStateOf<List<ScanEntity>>(emptyList())}
   val context= LocalContext.current
   val importLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){ uris ->
    if(uris.isNotEmpty()) lifecycleScope.launch {
@@ -133,7 +133,7 @@ class MainActivity:ComponentActivity(){
       route=="scanner"->ScannerScreen(onCancel={route="home"},onStartScan={launchDocumentScanner()})
       route=="qr"->QrScannerScreen(onBack={route="home"},onResult={qrValue=it;alert="QR_RESULT"})
       route=="pdf"->PdfViewerScreen(selected,{route="home"},{scans.firstOrNull{it.filePath==selected}?.let{share(it)}},appSettings.language)
-      tab=="Files"->FilesScreen(scans,onImport={importLauncher.launch(arrayOf("application/pdf","image/jpeg","image/png"))},onOpen={selected=it;route="pdf"},onDelete={item->deleteItem=item},onRename={renameItem=it;renameText=it.title},onShare={share(it)},onDuplicate={duplicate(it)})
+      tab=="Files"->FilesScreen(scans,onImport={importLauncher.launch(arrayOf("application/pdf","image/jpeg","image/png"))},onOpen={selected=it;route="pdf"},onDelete={item->deleteItem=item},onDeleteMany={items->deleteItems=items},onRename={renameItem=it;renameText=it.title},onShare={share(it)},onDuplicate={duplicate(it)})
       tab=="Settings"->SettingsScreen()
       else->HomeScreen(scans,onScan={route="scanner"},onQr={route="qr"},onOpen={selected=it;route="pdf"})
      }
@@ -152,6 +152,16 @@ class MainActivity:ComponentActivity(){
      deleteItem=null
     }) { Text("Delete",color=MaterialTheme.colorScheme.error) }},dismissButton={TextButton(onClick={deleteItem=null}){Text("Cancel")}})
    }
+   if(deleteItems.isNotEmpty()) AlertDialog(onDismissRequest={deleteItems=emptyList()},title={Text("Delete ${deleteItems.size} documents?")},text={Text("This permanently deletes the selected documents and their saved files from ScanPro.")},confirmButton={TextButton(onClick={
+    val items=deleteItems
+    deleteItems=emptyList()
+    lifecycleScope.launch {
+     runCatching {
+      withContext(Dispatchers.IO) { items.forEach { item -> val file=File(item.filePath);if(file.exists()) check(file.delete()) { "Could not delete ${file.name}." } } }
+      dao.deleteMany(items.map { it.id })
+     }.onFailure { alert=it.localizedMessage ?: "Could not delete the selected documents." }
+    }
+   }) { Text("Delete",color=MaterialTheme.colorScheme.error) }},dismissButton={TextButton(onClick={deleteItems=emptyList()}) { Text("Cancel") }})
    renameItem?.let{item->AlertDialog(onDismissRequest={renameItem=null},title={Text("Rename scan")},text={OutlinedTextField(renameText,{renameText=it},label={Text("File name")},singleLine=true)},confirmButton={TextButton(onClick={renameScan(item,renameText);renameItem=null}){Text("Save")}},dismissButton={TextButton(onClick={renameItem=null}){Text("Cancel")}})}
   }
  }
