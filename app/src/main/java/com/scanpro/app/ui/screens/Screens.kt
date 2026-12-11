@@ -206,17 +206,17 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit) {
 }
 
 @Composable
-fun FilesScreen(scans: List<ScanEntity>, onOpen:(String)->Unit, onDelete:(ScanEntity)->Unit, onRename:(ScanEntity)->Unit, onShare:(ScanEntity)->Unit) {
+fun FilesScreen(scans: List<ScanEntity>, onOpen:(String)->Unit, onDelete:(ScanEntity)->Unit, onRename:(ScanEntity)->Unit, onShare:(ScanEntity)->Unit, onDuplicate:(ScanEntity)->Unit) {
  var query by remember { mutableStateOf("") }
  var sort by remember { mutableStateOf("Newest") }
  val visible=scans.filter{it.title.contains(query,true)}.let{if(sort=="Name")it.sortedBy{f->f.title.lowercase()} else it.sortedByDescending{f->f.createdAt}}
  Column(Modifier.fillMaxSize().padding(16.dp)) {
   Text("Your files",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
   OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search files")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
-  Row(verticalAlignment=Alignment.CenterVertically){Text("Sort by");Spacer(Modifier.width(8.dp));FilterChip(selected=sort=="Newest",onClick={sort="Newest"},label={Text("Newest")});Spacer(Modifier.width(8.dp));FilterChip(selected=sort=="Name",onClick={sort="Name"},label={Text("Name")})}
+  Row(verticalAlignment=Alignment.CenterVertically){Text("Sort by");Spacer(Modifier.width(8.dp));FilterChip(selected=sort=="Newest",onClick={sort="Newest"},label={Text("Newest")});Spacer(Modifier.width(8.dp));FilterChip(selected=sort=="Name",onClick={sort="Name"},label={Text("Name")});Spacer(Modifier.width(6.dp));FilterChip(selected=sort=="Largest",onClick={sort="Largest"},label={Text("Largest")})}
   LazyColumn { items(visible,key={it.id}) { item -> Card(Modifier.fillMaxWidth().padding(vertical=4.dp)) { Column {
    ListItem(headlineContent={Text(item.title)},supportingContent={Text("${item.pageCount} pages · ${item.sizeBytes/1024} KB")},leadingContent={Icon(Icons.Default.PictureAsPdf,null)},modifier=Modifier.clickable{onOpen(item.filePath)})
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){TextButton(onClick={onShare(item)}){Text("Share")};TextButton(onClick={onRename(item)}){Text("Rename")};TextButton(onClick={onDelete(item)}){Text("Delete")}}
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){TextButton(onClick={onShare(item)}){Text("Share")};TextButton(onClick={onDuplicate(item)}){Text("Duplicate")};TextButton(onClick={onRename(item)}){Text("Rename")};TextButton(onClick={onDelete(item)}){Text("Delete")}}
   } } } }
  }
 }

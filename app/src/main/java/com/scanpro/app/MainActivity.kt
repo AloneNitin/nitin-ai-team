@@ -46,6 +46,7 @@ class MainActivity:ComponentActivity(){
   }
   fun launchDocumentScanner(){GmsDocumentScanning.getClient(ScannerHelper.options()).getStartScanIntent(this@MainActivity).addOnSuccessListener{sender->scanLauncher.launch(IntentSenderRequest.Builder(sender).build())}.addOnFailureListener{alert=it.localizedMessage?: "Unable to start document scanner."}}
   fun share(item:ScanEntity){val file=File(item.filePath);if(file.exists()){val uri=androidx.core.content.FileProvider.getUriForFile(context,"com.scanpro.app.provider",file);val send=Intent(Intent.ACTION_SEND).apply{type="application/pdf";putExtra(Intent.EXTRA_STREAM,uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)};startActivity(Intent.createChooser(send,"Share scan"))}else alert="This file is no longer available."}
+  fun duplicate(item:ScanEntity){lifecycleScope.launch{runCatching{val source=File(item.filePath);check(source.exists()){ "Original file is missing." };val copy=File(filesDir,"Copy_${System.currentTimeMillis()}_${source.name}");source.copyTo(copy);dao.insert(item.copy(id=0,title=item.title+" copy",filePath=copy.absolutePath,sizeBytes=copy.length(),createdAt=System.currentTimeMillis()))}.onFailure{alert=it.localizedMessage?: "Could not duplicate this file."}}}
   MaterialTheme(colorScheme=lightColorScheme()){
    Scaffold(bottomBar={if(route=="home")NavigationBar{listOf("Scan","Files","Settings").forEach{n->NavigationBarItem(selected=tab==n,onClick={tab=n},icon={Icon(when(n){"Files"->Icons.Default.Folder;"Settings"->Icons.Default.Settings;else->Icons.Default.DocumentScanner},null)},label={Text(n)})}}}){padding->
     Box(Modifier.fillMaxSize().padding(padding)){
@@ -53,7 +54,7 @@ class MainActivity:ComponentActivity(){
       route=="scanner"->ScannerScreen(onCancel={route="home"},onStartScan={launchDocumentScanner()})
       route=="qr"->QrScannerScreen(onBack={route="home"},onResult={qrValue=it;alert="QR_RESULT"})
       route=="pdf"->PdfViewerScreen(selected,{route="home"},{scans.firstOrNull{it.filePath==selected}?.let{share(it)}})
-      tab=="Files"->FilesScreen(scans,onOpen={selected=it;route="pdf"},onDelete={item->lifecycleScope.launch{dao.delete(item.id);File(item.filePath).delete()}},onRename={renameItem=it;renameText=it.title},onShare={share(it)})
+      tab=="Files"->FilesScreen(scans,onOpen={selected=it;route="pdf"},onDelete={item->lifecycleScope.launch{dao.delete(item.id);File(item.filePath).delete()}},onRename={renameItem=it;renameText=it.title},onShare={share(it)},onDuplicate={duplicate(it)})
       tab=="Settings"->SettingsScreen()
       else->HomeScreen(scans,onScan={route="scanner"},onQr={route="qr"},onOpen={selected=it.filePath;route="pdf"})
      }
