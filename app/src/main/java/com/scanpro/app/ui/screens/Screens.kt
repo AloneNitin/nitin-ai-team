@@ -183,6 +183,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
   previewBitmap=rendered.second
  }
  var extracted by remember(path) { mutableStateOf<String?>(null) }
+ var ocrSearch by remember(path) { mutableStateOf("") }
  val textExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
   if (uri != null && extracted != null) runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(extracted.orEmpty()) } }
  }
@@ -238,7 +239,10 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
   error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(top=8.dp)) }
   extracted?.let { result ->
    Text("Recognized text",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(top=16.dp))
-   Card(Modifier.fillMaxWidth().weight(1f,false)) { SelectionContainer { Text(result,Modifier.padding(12.dp),style=MaterialTheme.typography.bodyMedium) } }
+   OutlinedTextField(value=ocrSearch,onValueChange={ocrSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Find in recognized text")},leadingIcon={Icon(Icons.Default.Search,null)})
+   val matchingLines = remember(result,ocrSearch) { if(ocrSearch.isBlank()) result else result.lineSequence().filter { it.contains(ocrSearch,true) || it.startsWith("Page ",true) }.joinToString("\n") }
+   Text(if(ocrSearch.isBlank()) "${result.lineSequence().count()} lines" else "${matchingLines.lineSequence().count()} matching lines",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Card(Modifier.fillMaxWidth().weight(1f,false)) { SelectionContainer { Text(matchingLines.ifBlank { "No matching text found." },Modifier.padding(12.dp),style=MaterialTheme.typography.bodyMedium) } }
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
     TextButton(onClick={val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Extracted text",result))}) { Icon(Icons.Default.ContentCopy,null);Text("Copy text") }
     TextButton(onClick={textExportLauncher.launch(File(path).nameWithoutExtension+"_text.txt")}) { Icon(Icons.Default.SaveAlt,null);Text("Save text") }
@@ -302,7 +306,7 @@ fun FilesScreen(scans: List<ScanEntity>, onOpen:(String)->Unit, onDelete:(ScanEn
     items(visible,key={it.id}) { item ->
      Card(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
       Column {
-       ListItem(headlineContent={Text(item.title)},supportingContent={Text("${item.pageCount} pages · ${item.sizeBytes/1024} KB")},leadingContent={Icon(if(item.filePath.endsWith(".pdf",true)) Icons.Default.PictureAsPdf else Icons.Default.Image,null)},modifier=Modifier.clickable{onOpen(item.filePath)})
+       ListItem(headlineContent={Text(item.title)},supportingContent={Text("${item.pageCount} pages · ${item.sizeBytes/1024} KB" + if(File(item.filePath).exists()) "" else " · File missing",color=if(File(item.filePath).exists()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)},leadingContent={Icon(if(item.filePath.endsWith(".pdf",true)) Icons.Default.PictureAsPdf else Icons.Default.Image,null)},modifier=Modifier.clickable{onOpen(item.filePath)})
        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
         TextButton(onClick={onShare(item)}){Text("Share")}
         TextButton(onClick={onDuplicate(item)}){Text("Duplicate")}
