@@ -135,8 +135,10 @@ class MainActivity:ComponentActivity(){
    deleteItem?.let { item ->
     AlertDialog(onDismissRequest={deleteItem=null},title={Text("Delete document?")},text={Text("This permanently deletes \""+item.title+"\" and its saved file from ScanPro.")},confirmButton={TextButton(onClick={
      lifecycleScope.launch {
-      withContext(Dispatchers.IO) { File(item.filePath).let { if(it.exists()) check(it.delete()) { "Could not delete the document file." } } }
-      dao.delete(item.id)
+      runCatching {
+       withContext(Dispatchers.IO) { File(item.filePath).let { if(it.exists()) check(it.delete()) { "Could not delete the document file." } } }
+       dao.delete(item.id)
+      }.onFailure { alert=it.localizedMessage ?: "Could not delete this document." }
      }
      deleteItem=null
     }) { Text("Delete",color=MaterialTheme.colorScheme.error) }},dismissButton={TextButton(onClick={deleteItem=null}){Text("Cancel")}})
