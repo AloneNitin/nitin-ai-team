@@ -1,6 +1,26 @@
 package com.scanpro.app.ui.screens
 
 import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.common.InputImage
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -48,14 +68,66 @@ fun ScannerScreen(onCancel: () -> Unit, onStartScan: () -> Unit) {
 
 @Composable
 fun QrScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit) {
- var value by remember { mutableStateOf("") }
- Column(Modifier.fillMaxSize().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-  Icon(Icons.Default.QrCodeScanner,null,Modifier.size(72.dp),tint=MaterialTheme.colorScheme.primary)
-  Text("QR & barcode",style=MaterialTheme.typography.headlineMedium)
-  Text("Live camera scanning is not connected in this build. You can test a decoded value here.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-  OutlinedTextField(value,{value=it},label={Text("Decoded text or URL")},modifier=Modifier.fillMaxWidth())
-  Button(onClick={if(value.isNotBlank())onResult(value)},enabled=value.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Show result")}
-  TextButton(onClick=onBack){Text("Back")}
+ val context=LocalContext.current
+ val lifecycleOwner=LocalLifecycleOwner.current
+ var hasPermission by remember { mutableStateOf(ContextCompat.checkSelfPermission(context,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED) }
+ var cameraError by remember { mutableStateOf<String?>(null) }
+ val delivered= remember { AtomicBoolean(false) }
+ val executor= remember { Executors.newSingleThreadExecutor() }
+ val previewView= remember { PreviewView(context).apply { scaleType=PreviewView.ScaleType.FILL_CENTER } }
+ val permissionLauncher= rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasPermission=it }
+ DisposableEffect(Unit) { onDispose { executor.shutdown() } }
+ LaunchedEffect(hasPermission) {
+  if(hasPermission) {
+   val future=ProcessCameraProvider.getInstance(context)
+   future.addListener({
+    try {
+     val provider=future.get()
+     val preview=Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+     val analysis=ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+     val scanner=BarcodeScanning.getClient()
+     analysis.setAnalyzer(executor) { proxy ->
+      val media=proxy.image
+      if(media==null || delivered.get()) { proxy.close() }
+      else {
+       val image=InputImage.fromMediaImage(media,proxy.imageInfo.rotationDegrees)
+       scanner.process(image)
+        .addOnSuccessListener { codes ->
+         val text=codes.firstNotNullOfOrNull { it.rawValue }
+         if(!text.isNullOrBlank() && delivered.compareAndSet(false,true)) {
+          val vibrator=if(Build.VERSION.SDK_INT>=31) (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator else @Suppress("DEPRECATION") (context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator)
+          if(Build.VERSION.SDK_INT>=26) vibrator.vibrate(VibrationEffect.createOneShot(90,VibrationEffect.DEFAULT_AMPLITUDE)) else @Suppress("DEPRECATION") vibrator.vibrate(90)
+          onResult(text)
+         }
+        }.addOnFailureListener { }.addOnCompleteListener { proxy.close() }
+      }
+     }
+     provider.unbindAll()
+     provider.bindToLifecycle(lifecycleOwner,CameraSelector.DEFAULT_BACK_CAMERA,preview,analysis)
+    } catch(e:Exception) { cameraError=e.localizedMessage ?: "Unable to start camera." }
+   },ContextCompat.getMainExecutor(context))
+  }
+ }
+ Column(Modifier.fillMaxSize()) {
+  Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+   IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,null)}
+   Text("Scan QR & barcode",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+  }
+  if(!hasPermission) {
+   Column(Modifier.fillMaxSize().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+    Icon(Icons.Default.CameraAlt,null,Modifier.size(64.dp),tint=MaterialTheme.colorScheme.primary)
+    Text("Camera permission required",style=MaterialTheme.typography.titleLarge)
+    Text("Allow camera access to scan QR codes and barcodes.",modifier=Modifier.padding(vertical=12.dp))
+    Button(onClick={permissionLauncher.launch(Manifest.permission.CAMERA)}){Text("Allow camera")}
+   }
+  } else {
+   Box(Modifier.weight(1f).fillMaxWidth()) {
+    AndroidView(factory={previewView},modifier=Modifier.fillMaxSize())
+    Box(Modifier.align(Alignment.Center).size(240.dp))
+    if(cameraError!=null) Text(cameraError!!,Modifier.align(Alignment.BottomCenter).padding(16.dp),color=MaterialTheme.colorScheme.error)
+    Text("Point the camera at a code",Modifier.align(Alignment.BottomCenter).padding(24.dp),color=androidx.compose.ui.graphics.Color.White)
+   }
+  }
  }
 }
 
