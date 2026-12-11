@@ -144,7 +144,7 @@ fun QrScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit) {
 }
 
 @Composable
-fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit) {
+fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, language:String = "English") {
  val context=LocalContext.current
  val scope= rememberCoroutineScope()
  val isImage = path.endsWith(".jpg",true) || path.endsWith(".jpeg",true) || path.endsWith(".png",true)
@@ -192,7 +192,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit) {
   if(!isImage) OutlinedButton(enabled=!busy,onClick={
    busy=true;error=null
    scope.launch {
-    try { extracted=PdfOcrHelper.extractText(context,path) }
+    try { extracted=PdfOcrHelper.extractText(context,path,language) }
     catch(e:Exception) { error=e.localizedMessage ?: "Could not read text from this PDF." }
     finally { busy=false }
    }

@@ -6,6 +6,7 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.common.InputImage
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
@@ -13,12 +14,12 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 object PdfOcrHelper {
- suspend fun extractText(context: Context, path: String): String {
+ suspend fun extractText(context: Context, path: String, language:String = "English"): String {
   val file=File(path)
   require(file.exists() && file.isFile) { "PDF file not found." }
   val descriptor=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY)
   val renderer=PdfRenderer(descriptor)
-  val recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+  val recognizer=if(language=="हिन्दी") TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build()) else TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
   try {
    val output=StringBuilder()
    for(index in 0 until renderer.pageCount) {

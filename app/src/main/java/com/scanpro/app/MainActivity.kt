@@ -32,6 +32,7 @@ class MainActivity:ComponentActivity(){
  @OptIn(ExperimentalMaterial3Api::class)
  @Composable private fun ScanProApp(dao:ScanDao){
   val scans by dao.observeAll().collectAsStateWithLifecycle(emptyList())
+  val appSettings by ScanPreferences(LocalContext.current).settings.collectAsStateWithLifecycle(ScanSettings())
   var tab by remember{mutableStateOf("Scan")};var route by remember{mutableStateOf("home")};var selected by remember{mutableStateOf("")}
   var alert by remember{mutableStateOf<String?>(null)};var qrValue by remember{mutableStateOf<String?>(null)}
   var renameItem by remember{mutableStateOf<ScanEntity?>(null)};var renameText by remember{mutableStateOf("")}
@@ -63,7 +64,7 @@ class MainActivity:ComponentActivity(){
      when{
       route=="scanner"->ScannerScreen(onCancel={route="home"},onStartScan={launchDocumentScanner()})
       route=="qr"->QrScannerScreen(onBack={route="home"},onResult={qrValue=it;alert="QR_RESULT"})
-      route=="pdf"->PdfViewerScreen(selected,{route="home"},{scans.firstOrNull{it.filePath==selected}?.let{share(it)}})
+      route=="pdf"->PdfViewerScreen(selected,{route="home"},{scans.firstOrNull{it.filePath==selected}?.let{share(it)}},appSettings.language)
       tab=="Files"->FilesScreen(scans,onOpen={selected=it;route="pdf"},onDelete={item->lifecycleScope.launch{dao.delete(item.id);File(item.filePath).delete()}},onRename={renameItem=it;renameText=it.title},onShare={share(it)},onDuplicate={duplicate(it)})
       tab=="Settings"->SettingsScreen()
       else->HomeScreen(scans,onScan={route="scanner"},onQr={route="qr"},onOpen={selected=it.filePath;route="pdf"})
