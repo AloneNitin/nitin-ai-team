@@ -8,28 +8,54 @@ import java.io.FileOutputStream
 
 object ScanImageProcessor {
  fun applyFilter(file: File, filter: String) {
-  if (filter == "Color" || !file.exists()) return
-  val source = BitmapFactory.decodeFile(file.absolutePath) ?: return
-  val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+  if (filter == "Color" || !file.exists() || !file.isFile) return
+  if (filter != "Grayscale" && filter != "B&W") return
+
+  val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+  BitmapFactory.decodeFile(file.absolutePath, bounds)
+  require(bounds.outWidth > 0 && bounds.outHeight > 0) { "The scanned image could not be decoded." }
+
+  val source = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
+   inPreferredConfig = Bitmap.Config.ARGB_8888
+   inMutable = true
+  }) ?: error("The scanned image could not be decoded.")
+
+  val temporary = File(file.parentFile, file.name + ".filtering.tmp")
+  val backup = File(file.parentFile, file.name + ".filtering.bak")
   try {
-   if (filter == "Grayscale") {
-    for (y in 0 until source.height) for (x in 0 until source.width) {
-     val pixel = source.getPixel(x, y)
+   val row = IntArray(source.width)
+   for (y in 0 until source.height) {
+    source.getPixels(row, 0, source.width, 0, y, source.width, 1)
+    for (x in row.indices) {
+     val pixel = row[x]
      val gray = (Color.red(pixel) * 0.299 + Color.green(pixel) * 0.587 + Color.blue(pixel) * 0.114).toInt()
-     output.setPixel(x, y, Color.argb(Color.alpha(pixel), gray, gray, gray))
+     val value = if (filter == "B&W") {
+      if (gray >= 160) 255 else 0
+     } else gray
+     row[x] = Color.argb(Color.alpha(pixel), value, value, value)
     }
-   } else if (filter == "B&W") {
-    for (y in 0 until source.height) for (x in 0 until source.width) {
-     val pixel = source.getPixel(x, y)
-     val gray = (Color.red(pixel) * 0.299 + Color.green(pixel) * 0.587 + Color.blue(pixel) * 0.114).toInt()
-     val value = if (gray >= 160) 255 else 0
-     output.setPixel(x, y, Color.argb(Color.alpha(pixel), value, value, value))
-    }
-   } else return
-   FileOutputStream(file).use { output.compress(Bitmap.CompressFormat.JPEG, 94, it) }
+    source.setPixels(row, 0, source.width, 0, y, source.width, 1)
+   }
+
+   temporary.delete()
+   val saved = FileOutputStream(temporary).use { output ->
+    val compressed = source.compress(Bitmap.CompressFormat.JPEG, 94, output)
+    output.flush()
+    compressed
+   }
+   check(saved && temporary.exists() && temporary.length() > 0L) { "The filtered image could not be saved." }
+
+   backup.delete()
+   check(file.renameTo(backup)) { "Could not safely replace the original scan." }
+   if (!temporary.renameTo(file)) {
+    backup.renameTo(file)
+    error("Could not finish saving the filtered scan.")
+   }
+   backup.delete()
   } finally {
    source.recycle()
-   output.recycle()
+   temporary.delete()
+   if (backup.exists() && !file.exists()) backup.renameTo(file)
   }
  }
 }
