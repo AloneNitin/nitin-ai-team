@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.clickable
@@ -249,7 +250,14 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
      else if(markupMode=="Text") detectTapGestures { p->textAnchor=(p.x/size.width).coerceIn(0f,1f) to (p.y/size.height).coerceIn(0f,1f);markText="" }
     }) {
      (pdfMarks.filter { it.page==currentPage } + if(drawingPoints.isNotEmpty()) listOf(PdfMark(currentPage,markupMode,drawingPoints)) else emptyList()).forEach { mark ->
-      if(mark.type!="Text" && mark.points.size>1) {
+      if(mark.type=="Text") {
+       val notePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color=NativeColor.BLACK
+        textSize=18f
+        setShadowLayer(2f,1f,1f,NativeColor.WHITE)
+      }
+       drawContext.canvas.nativeCanvas.drawText(mark.text,mark.x*size.width,mark.y*size.height,notePaint)
+      } else if(mark.points.size>1) {
        val line=Path().apply { moveTo(mark.points.first().first*size.width,mark.points.first().second*size.height);mark.points.drop(1).forEach { lineTo(it.first*size.width,it.second*size.height) } }
        drawPath(line,if(mark.type=="Highlight") androidx.compose.ui.graphics.Color.Yellow.copy(alpha=.45f) else androidx.compose.ui.graphics.Color.Black,style=Stroke(width=if(mark.type=="Highlight") 22f else 5f,cap=StrokeCap.Round))
       }
@@ -321,7 +329,8 @@ private fun exportPdfWithMarks(sourcePath:String,output:java.io.OutputStream,mar
   ParcelFileDescriptor.open(source,ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
    PdfRenderer(descriptor).use { renderer ->
     for(index in 0 until renderer.pageCount) renderer.openPage(index).use { page ->
-     val width=(page.width*2).coerceAtLeast(1);val height=(page.height*2).coerceAtLeast(1)
+     val renderScale=minOf(2f,2600f/maxOf(page.width,page.height).toFloat())
+     val width=(page.width*renderScale).toInt().coerceAtLeast(1);val height=(page.height*renderScale).toInt().coerceAtLeast(1)
      val bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
      try {
       page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_PRINT)

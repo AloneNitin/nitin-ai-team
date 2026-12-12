@@ -39,7 +39,7 @@ object PdfOcrHelper {
    val output=StringBuilder()
    for(index in 0 until renderer.pageCount) {
     val page=renderer.openPage(index)
-    val scale=(1800f/page.width).coerceAtMost(3f)
+    val scale=minOf(3f,1800f/maxOf(page.width,page.height).toFloat())
     val bitmap=Bitmap.createBitmap((page.width*scale).toInt().coerceAtLeast(1),(page.height*scale).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888)
     try {
      page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
