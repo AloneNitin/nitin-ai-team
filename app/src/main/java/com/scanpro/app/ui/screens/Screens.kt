@@ -494,22 +494,28 @@ private fun FileThumbnail(path:String,modifier:Modifier=Modifier) {
   value=withContext(Dispatchers.IO) {
    runCatching {
     val file=File(path)
-    if(!file.exists()) return@runCatching null
+    if(!file.exists() || !file.isFile || file.length()<=0L) return@runCatching null
     if(file.extension.equals("pdf",true)) {
      ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
       PdfRenderer(descriptor).use { renderer ->
        if(renderer.pageCount==0) null else renderer.openPage(0).use { page ->
-        val width=260
-        val height=(width.toFloat()*page.height/page.width).toInt().coerceAtLeast(1)
-        Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888).also { page.render(it,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
+        val scale=minOf(1f,520f/maxOf(page.width,page.height).toFloat())
+        val width=(page.width*scale).toInt().coerceAtLeast(1)
+        val height=(page.height*scale).toInt().coerceAtLeast(1)
+        Bitmap.createBitmap(width,height,Bitmap.Config.RGB_565).also { page.render(it,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
        }
       }
      }
     } else {
      val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
      BitmapFactory.decodeFile(path,bounds)
-     val sample=generateSequence(1){it*2}.takeWhile { bounds.outWidth/it>520 || bounds.outHeight/it>520 }.lastOrNull() ?: 1
-     BitmapFactory.decodeFile(path,BitmapFactory.Options().apply { inSampleSize=sample;inPreferredConfig=Bitmap.Config.RGB_565 })
+     if(bounds.outWidth<=0 || bounds.outHeight<=0) return@runCatching null
+     var sample=1
+     while(bounds.outWidth/sample>520 || bounds.outHeight/sample>520) sample*=2
+     BitmapFactory.decodeFile(path,BitmapFactory.Options().apply {
+      inSampleSize=sample
+      inPreferredConfig=Bitmap.Config.RGB_565
+     })
     }
    }.getOrNull()
   }
