@@ -162,6 +162,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
  var imageOffsetX by remember(path) { mutableFloatStateOf(0f) }
  var imageOffsetY by remember(path) { mutableFloatStateOf(0f) }
  var currentPage by remember(path) { mutableIntStateOf(0) }
+ var continuousView by remember(path) { mutableStateOf(true) }
  var totalPages by remember(path) { mutableIntStateOf(0) }
  var pageJump by remember(path) { mutableStateOf("") }
  DisposableEffect(previewBitmap) { onDispose { previewBitmap?.takeIf { !it.isRecycled }?.recycle() } }
@@ -203,7 +204,12 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
   Text(if(isImage) "Scanned image" else "PDF document",style=MaterialTheme.typography.headlineSmall)
   Text("${File(path).length()/1024} KB · ${File(path).absolutePath}",color=MaterialTheme.colorScheme.onSurfaceVariant)
   if(previewBitmap==null) Text(if(File(path).exists()) "Preview unavailable. The file may be damaged or unsupported." else "File not found. It may have been moved or deleted.",color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(vertical=12.dp))
-  previewBitmap?.let { bitmap ->
+  if(!isImage && totalPages>0) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+   TextButton(enabled=!continuousView,onClick={continuousView=true}) { Text("Continuous") }
+   TextButton(enabled=continuousView,onClick={continuousView=false}) { Text("Single page") }
+  }
+  if(continuousView && !isImage && totalPages>0) ContinuousPdfPages(path,totalPages)
+  else previewBitmap?.let { bitmap ->
    Image(bitmap.asImageBitmap(),contentDescription="Document page",modifier=Modifier.fillMaxWidth().heightIn(max=360.dp).pointerInput(path,currentPage) {
     detectTransformGestures { _,pan,zoom,_ ->
      imageScale=(imageScale*zoom).coerceIn(1f,5f)
@@ -214,7 +220,7 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
    TextButton(onClick={imageScale=1f;imageOffsetX=0f;imageOffsetY=0f}) { Text("Reset zoom") }
   }
   TextButton(onClick={pageExportLauncher.launch(File(path).nameWithoutExtension+"_page_${currentPage+1}.jpg")},enabled=previewBitmap!=null) { Icon(Icons.Default.Image,null);Text("Save page as JPEG") }
-  if(totalPages>0 && !isImage) {
+  if(totalPages>0 && !isImage && !continuousView) {
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
     TextButton(enabled=currentPage>0,onClick={currentPage--}) { Icon(Icons.Default.ChevronLeft,null);Text("Previous") }
     Column(horizontalAlignment=Alignment.CenterHorizontally) {
@@ -249,6 +255,51 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
     TextButton(onClick={val clipboard=context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Extracted text",result))}) { Icon(Icons.Default.ContentCopy,null);Text("Copy text") }
     TextButton(onClick={textExportLauncher.launch(File(path).nameWithoutExtension+"_text.txt")}) { Icon(Icons.Default.SaveAlt,null);Text("Save text") }
    }
+  }
+ }
+}
+
+@Composable
+private fun ContinuousPdfPages(path:String,pageCount:Int) {
+ LazyColumn(
+  modifier=Modifier.fillMaxWidth().heightIn(max=520.dp),
+  verticalArrangement=Arrangement.spacedBy(12.dp)
+ ) {
+  items(count=pageCount) { pageIndex -> ContinuousPdfPage(path,pageIndex) }
+ }
+}
+
+@Composable
+private fun ContinuousPdfPage(path:String,pageIndex:Int) {
+ var bitmap by remember(path,pageIndex) { mutableStateOf<Bitmap?>(null) }
+ var failed by remember(path,pageIndex) { mutableStateOf(false) }
+ LaunchedEffect(path,pageIndex) {
+  val result=withContext(Dispatchers.IO) {
+   runCatching {
+    ParcelFileDescriptor.open(File(path),ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+     PdfRenderer(fd).use { renderer ->
+      if(pageIndex !in 0 until renderer.pageCount) null
+      else renderer.openPage(pageIndex).use { page ->
+       val width=1000
+       val height=(width.toFloat()*page.height/page.width).toInt().coerceAtLeast(1)
+       Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888).also {
+        page.render(it,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+       }
+      }
+     }
+    }
+   }.getOrNull()
+  }
+  bitmap=result
+  failed=result==null
+ }
+ DisposableEffect(bitmap) { onDispose { bitmap?.takeIf { !it.isRecycled }?.recycle() } }
+ Card(Modifier.fillMaxWidth()) {
+  Column(Modifier.padding(8.dp)) {
+   Text("Page ${pageIndex+1}",style=MaterialTheme.typography.labelLarge)
+   if(bitmap!=null) Image(bitmap!!.asImageBitmap(),contentDescription="PDF page ${pageIndex+1}",modifier=Modifier.fillMaxWidth().heightIn(max=520.dp),contentScale=ContentScale.Fit)
+   else if(failed) Text("Could not render this page.",color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(16.dp))
+   else Box(Modifier.fillMaxWidth().height(180.dp),contentAlignment=Alignment.Center) { CircularProgressIndicator() }
   }
  }
 }
