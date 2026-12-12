@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -142,8 +143,41 @@ class MainActivity:ComponentActivity(){
    }.onSuccess { (path,size)->dao.insert(item.copy(id=0,title=item.title+" copy",filePath=path,sizeBytes=size,createdAt=System.currentTimeMillis())) }.onFailure{alert=it.localizedMessage?: "Could not duplicate this file."}
   }}
 
-  MaterialTheme(colorScheme=lightColorScheme()){
-   Scaffold(bottomBar={if(route=="home")NavigationBar{listOf("Scan","Files","Settings").forEach{n->NavigationBarItem(selected=tab==n,onClick={tab=n},icon={Icon(when(n){"Files"->Icons.Default.Folder;"Settings"->Icons.Default.Settings;else->Icons.Default.DocumentScanner},null)},label={Text(n)})}}}){padding->
+  MaterialTheme(colorScheme=lightColorScheme(
+   primary=Color(0xFF252525),
+   onPrimary=Color.White,
+   primaryContainer=Color(0xFFFFE58A),
+   onPrimaryContainer=Color(0xFF28210A),
+   secondary=Color(0xFFB58A00),
+   onSecondary=Color.White,
+   secondaryContainer=Color(0xFFFFF1C2),
+   onSecondaryContainer=Color(0xFF332800),
+   background=Color(0xFFFFFEFA),
+   surface=Color(0xFFFFFFFF),
+   surfaceVariant=Color(0xFFF4F1E8),
+   onSurface=Color(0xFF191919),
+   onSurfaceVariant=Color(0xFF66635B)
+  )){
+   Scaffold(
+    containerColor=Color(0xFFFFFEFA),
+    bottomBar={if(route=="home") NavigationBar(containerColor=Color.White,contentColor=Color(0xFF252525)) {
+     listOf("Scan","Files","Settings").forEach{n->
+      NavigationBarItem(
+       selected=tab==n,
+       onClick={tab=n},
+       icon={Icon(when(n){"Files"->Icons.Default.Folder;"Settings"->Icons.Default.Settings;else->Icons.Default.DocumentScanner},null)},
+       label={Text(n)},
+       colors=NavigationBarItemDefaults.colors(
+        selectedIconColor=Color(0xFF252525),
+        selectedTextColor=Color(0xFF252525),
+        indicatorColor=Color(0xFFFFE58A),
+        unselectedIconColor=Color(0xFF777777),
+        unselectedTextColor=Color(0xFF777777)
+       )
+      )
+     }
+    }}
+   ){padding->
     Box(Modifier.fillMaxSize().padding(padding)){
      when{
       route=="scanner"->ScannerScreen(onCancel={route="home"},onStartScan={launchDocumentScanner()})

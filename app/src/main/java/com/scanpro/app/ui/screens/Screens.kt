@@ -71,30 +71,125 @@ import java.io.File
 
 @Composable
 fun HomeScreen(scans: List<ScanEntity>, onScan: () -> Unit, onQr: () -> Unit, onOpen: (String) -> Unit) {
- Column(Modifier.fillMaxSize().padding(20.dp)) {
-  Text("ScanPro", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-  Text("Turn paper into digital documents", color = MaterialTheme.colorScheme.onSurfaceVariant)
-  Spacer(Modifier.height(24.dp))
-  Button(onClick=onScan, modifier=Modifier.fillMaxWidth().height(58.dp)) { Icon(Icons.Default.DocumentScanner,null); Spacer(Modifier.width(10.dp)); Text("Scan document") }
-  OutlinedButton(onClick=onQr, modifier=Modifier.fillMaxWidth().height(54.dp)) { Icon(Icons.Default.QrCodeScanner,null); Spacer(Modifier.width(10.dp)); Text("Scan QR code") }
-  Spacer(Modifier.height(24.dp))
-  Text("Recent scans", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.SemiBold)
-  if(scans.isEmpty()) Text("Your scanned documents will appear here.", modifier=Modifier.padding(top=16.dp), color=MaterialTheme.colorScheme.onSurfaceVariant)
-  scans.take(6).forEach { item -> ListItem(headlineContent={Text(item.title)}, supportingContent={Text("${item.pageCount} pages · ${File(item.filePath).length()/1024} KB")}, leadingContent={Icon(Icons.Default.PictureAsPdf,null)}, modifier=Modifier.clickable{onOpen(item.filePath)}) }
+ LazyColumn(
+  modifier=Modifier.fillMaxSize(),
+  contentPadding=PaddingValues(horizontal=20.dp, vertical=22.dp),
+  verticalArrangement=Arrangement.spacedBy(16.dp)
+ ) {
+  item {
+   Column {
+    Text("Good day",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+    Text("ScanPro",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
+    Text("Your documents, neatly organised.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   }
+  }
+  item {
+   Card(
+    onClick=onScan,
+    modifier=Modifier.fillMaxWidth(),
+    colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer),
+    shape=MaterialTheme.shapes.extraLarge
+   ) {
+    Row(Modifier.fillMaxWidth().padding(22.dp),verticalAlignment=Alignment.CenterVertically) {
+     Column(Modifier.weight(1f)) {
+      Text("NEW SCAN",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onPrimaryContainer)
+      Spacer(Modifier.height(6.dp))
+      Text("Scan document",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onPrimaryContainer)
+      Text("Capture pages and save as PDF",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onPrimaryContainer)
+      Spacer(Modifier.height(14.dp))
+      FilledTonalButton(onClick=onScan) { Text("Start scanning"); Spacer(Modifier.width(6.dp)); Icon(Icons.Default.ArrowForward,null) }
+     }
+     Icon(Icons.Default.DocumentScanner,null,Modifier.size(58.dp),tint=MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+   }
+  }
+  item {
+   OutlinedCard(onClick=onQr,modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large) {
+    Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=16.dp),verticalAlignment=Alignment.CenterVertically) {
+     Icon(Icons.Default.QrCodeScanner,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(28.dp))
+     Spacer(Modifier.width(14.dp))
+     Column(Modifier.weight(1f)) {
+      Text("Scan QR code",fontWeight=FontWeight.SemiBold)
+      Text("Read links, text and barcodes",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+     }
+     Icon(Icons.Default.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+   }
+  }
+  item {
+   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+    Text("Recent documents",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+    Text("${scans.size} files",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   }
+  }
+  if(scans.isEmpty()) {
+   item {
+    Card(modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant)) {
+     Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+      Icon(Icons.Default.FolderOpen,null,Modifier.size(42.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+      Spacer(Modifier.height(10.dp))
+      Text("No scans yet",fontWeight=FontWeight.SemiBold)
+      Text("Your saved documents will appear here.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+      Spacer(Modifier.height(12.dp))
+      TextButton(onClick=onScan){Text("Create your first scan")}
+     }
+    }
+   }
+  } else {
+   items(scans.take(8),key={it.id}) { item ->
+    Card(
+     onClick={onOpen(item.filePath)},
+     modifier=Modifier.fillMaxWidth(),
+     shape=MaterialTheme.shapes.large,
+     colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)
+    ) {
+     Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
+      Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.secondaryContainer) {
+       Icon(if(item.filePath.endsWith(".pdf",true)) Icons.Default.PictureAsPdf else Icons.Default.Image,null,
+        Modifier.padding(12.dp).size(25.dp),tint=MaterialTheme.colorScheme.onSecondaryContainer)
+      }
+      Spacer(Modifier.width(14.dp))
+      Column(Modifier.weight(1f)) {
+       Text(item.title,maxLines=1,fontWeight=FontWeight.SemiBold)
+       Text("${item.pageCount} pages  ·  ${File(item.filePath).length()/1024} KB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      Icon(Icons.Default.ChevronRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
+     }
+    }
+   }
+  }
  }
 }
-
 @Composable
 fun ScannerScreen(onCancel: () -> Unit, onStartScan: () -> Unit) {
- Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
-  Icon(Icons.Default.DocumentScanner,null,Modifier.size(76.dp),tint=MaterialTheme.colorScheme.primary)
-  Spacer(Modifier.height(18.dp)); Text("Document scanner",style=MaterialTheme.typography.headlineMedium)
-  Text("Use automatic edge detection, crop and enhance pages, then save as PDF.", modifier=Modifier.padding(vertical=12.dp), color=MaterialTheme.colorScheme.onSurfaceVariant)
-  Button(onClick=onStartScan,modifier=Modifier.fillMaxWidth()){Text("Open camera scanner")}
-  TextButton(onClick=onCancel){Text("Cancel")}
+ Column(
+  Modifier.fillMaxSize().padding(24.dp),
+  horizontalAlignment=Alignment.CenterHorizontally,
+  verticalArrangement=Arrangement.Center
+ ) {
+  Surface(shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.primaryContainer) {
+   Icon(Icons.Default.DocumentScanner,null,Modifier.padding(28.dp).size(58.dp),tint=MaterialTheme.colorScheme.onPrimaryContainer)
+  }
+  Spacer(Modifier.height(24.dp))
+  Text("Ready to scan?",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
+  Text("Turn paper pages into clear digital documents.",modifier=Modifier.padding(top=8.dp,bottom=24.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+  Card(modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large) {
+   Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    Row(verticalAlignment=Alignment.CenterVertically) {
+     Icon(Icons.Default.AutoAwesome,null,tint=MaterialTheme.colorScheme.primary)
+     Spacer(Modifier.width(10.dp))
+     Text("Smart document capture",fontWeight=FontWeight.SemiBold)
+    }
+    Text("The document scanner helps detect page edges, crop pages and enhance the result before saving.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   }
+  }
+  Spacer(Modifier.height(24.dp))
+  Button(onClick=onStartScan,modifier=Modifier.fillMaxWidth().height(54.dp)) {
+   Icon(Icons.Default.CameraAlt,null); Spacer(Modifier.width(10.dp)); Text("Open camera scanner")
+  }
+  TextButton(onClick=onCancel){Text("Go back")}
  }
 }
-
 @Composable
 fun QrScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit) {
  val context=LocalContext.current
@@ -528,32 +623,86 @@ private fun FileThumbnail(path:String,modifier:Modifier=Modifier) {
 }
 @Composable
 fun SettingsScreen() {
- val context= LocalContext.current
+ val context=LocalContext.current
  val repo= remember { ScanPreferences(context) }
  val scope= rememberCoroutineScope()
  val settings by repo.settings.collectAsState(initial=ScanSettings())
- Column(Modifier.fillMaxSize().padding(20.dp)) {
-  Text("Settings",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-  Spacer(Modifier.height(16.dp))
-  Text("Default scan filter",style=MaterialTheme.typography.titleMedium)
-  Row { listOf("Color","Grayscale","B&W").forEach { v->FilterChip(selected=settings.filter==v,onClick={scope.launch{repo.update(settings.copy(filter=v))}},label={Text(v)},modifier=Modifier.padding(end=6.dp)) } }
-  Spacer(Modifier.height(12.dp))
-  Text("Default file format",style=MaterialTheme.typography.titleMedium)
-  Row { listOf("PDF","JPEG").forEach { v->FilterChip(selected=settings.format==v,onClick={scope.launch{repo.update(settings.copy(format=v))}},label={Text(v)},modifier=Modifier.padding(end=6.dp)) } }
-  HorizontalDivider(Modifier.padding(vertical=12.dp))
-  Text("OCR language",style=MaterialTheme.typography.titleMedium)
-  listOf("English","हिन्दी","ਪੰਜਾਬੀ").forEach { v->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=settings.language==v,onClick={scope.launch{repo.update(settings.copy(language=v))}});Text(v)} }
-  if(settings.language=="ਪੰਜਾਬੀ") Text("Punjabi OCR is not yet available in the current recognition engine; English OCR will be used.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
-  HorizontalDivider(Modifier.padding(vertical=12.dp))
-  Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Auto capture preference");Text("Remember this preference for supported scanner flows",style=MaterialTheme.typography.bodySmall)};Switch(checked=settings.autoCapture,onCheckedChange={v->scope.launch{repo.update(settings.copy(autoCapture=v))}})}
-  HorizontalDivider(Modifier.padding(vertical=16.dp))
-  Text("Privacy",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-  Text("Scanned files are saved in this app private storage. Imported documents are copied into ScanPro so they remain available in your library. Sharing sends a copy through the app you choose.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-  Spacer(Modifier.height(20.dp))
-  Text("ScanPro · Version 1.0",color=MaterialTheme.colorScheme.onSurfaceVariant)
+ LazyColumn(
+  modifier=Modifier.fillMaxSize(),
+  contentPadding=PaddingValues(horizontal=20.dp,vertical=22.dp),
+  verticalArrangement=Arrangement.spacedBy(16.dp)
+ ) {
+  item {
+   Column {
+    Text("PREFERENCES",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+    Text("Settings",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
+    Text("Make ScanPro work the way you like.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   }
+  }
+  item {
+   Card(modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large) {
+    Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+     Row(verticalAlignment=Alignment.CenterVertically) {
+      Icon(Icons.Default.Tune,null,tint=MaterialTheme.colorScheme.primary)
+      Spacer(Modifier.width(10.dp))
+      Text("Scanning defaults",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+     }
+     Text("Default scan filter",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+      listOf("Color","Grayscale","B&W").forEach { v->FilterChip(selected=settings.filter==v,onClick={scope.launch{repo.update(settings.copy(filter=v))}},label={Text(v)}) }
+     }
+     HorizontalDivider()
+     Text("Default file format",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+      listOf("PDF","JPEG").forEach { v->FilterChip(selected=settings.format==v,onClick={scope.launch{repo.update(settings.copy(format=v))}},label={Text(v)}) }
+     }
+     HorizontalDivider()
+     Row(verticalAlignment=Alignment.CenterVertically) {
+      Column(Modifier.weight(1f)) {
+       Text("Auto capture preference",fontWeight=FontWeight.SemiBold)
+       Text("Remember this preference for supported scanner flows.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+      Switch(checked=settings.autoCapture,onCheckedChange={v->scope.launch{repo.update(settings.copy(autoCapture=v))}})
+     }
+    }
+   }
+  }
+  item {
+   Card(modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large) {
+    Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+     Row(verticalAlignment=Alignment.CenterVertically) {
+      Icon(Icons.Default.Translate,null,tint=MaterialTheme.colorScheme.primary)
+      Spacer(Modifier.width(10.dp))
+      Text("Text recognition",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+     }
+     Text("OCR language",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+     listOf("English","हिन्दी","ਪੰਜਾਬੀ").forEach { v->
+      Row(verticalAlignment=Alignment.CenterVertically) {
+       RadioButton(selected=settings.language==v,onClick={scope.launch{repo.update(settings.copy(language=v))}})
+       Text(v)
+      }
+     }
+     if(settings.language=="ਪੰਜਾਬੀ") Text("Punjabi OCR is not yet available in the current recognition engine; English OCR will be used.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
+    }
+   }
+  }
+  item {
+   Card(modifier=Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.large) {
+    Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+     Row(verticalAlignment=Alignment.CenterVertically) {
+      Icon(Icons.Default.Shield,null,tint=MaterialTheme.colorScheme.primary)
+      Spacer(Modifier.width(10.dp))
+      Text("Privacy",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+     }
+     Text("Scanned files are saved in this app's private storage. Imported documents are copied into ScanPro so they remain available in your library. Sharing sends a copy through the app you choose.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+   }
+  }
+  item {
+   Text("ScanPro  ·  Version 1.0",modifier=Modifier.fillMaxWidth().padding(vertical=8.dp),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+  }
  }
 }
-
 @Suppress("DEPRECATION")
 private fun vibrateOnce(context: Context) {
  val vibrator = if (Build.VERSION.SDK_INT >= 31) {
