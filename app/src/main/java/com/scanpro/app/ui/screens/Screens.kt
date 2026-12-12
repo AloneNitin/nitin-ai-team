@@ -261,13 +261,15 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
   TextButton(onClick={pageExportLauncher.launch(File(path).nameWithoutExtension+"_page_${currentPage+1}.jpg")},enabled=previewBitmap!=null) { Icon(Icons.Default.Image,null);Text("Save page as JPEG") }
   if(!isImage) {
    Text("PDF markup · page ${currentPage+1}",style=MaterialTheme.typography.titleSmall)
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) { listOf("Off","Pen","Highlight","Text").forEach { mode -> FilterChip(selected=markupMode==mode,onClick={markupMode=mode},label={Text(mode)}) } }
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) { listOf("Off" to "Off","Pen" to "Signature","Highlight" to "Highlight","Text" to "Text note").forEach { (mode,label) -> FilterChip(selected=markupMode==mode,onClick={markupMode=mode;if(mode!="Off") continuousView=false},label={Text(label)}) } }
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
     TextButton(onClick={pdfMarks=pdfMarks.dropLast(1)}) { Text("Undo") }
     TextButton(onClick={pdfMarks=pdfMarks.filterNot { it.page==currentPage }}) { Text("Clear page") }
     Button(enabled=pdfMarks.isNotEmpty()&&!busy,onClick={annotatedPdfLauncher.launch(File(path).nameWithoutExtension+"_annotated.pdf")}) { Text("Export annotated PDF") }
    }
-   Text("Select Pen or Highlight and draw over the page. Select Text and tap to position a note.",style=MaterialTheme.typography.bodySmall)
+   Text(if(markupMode=="Pen") "Signature mode: draw your signature directly on the page." else if(markupMode=="Highlight") "Highlight mode: drag across text or areas you want to mark." else if(markupMode=="Text") "Text note mode: tap the page to place a note, then enter its text." else "Choose Signature, Highlight or Text note to annotate this PDF. Annotation mode switches to single-page view automatically.",style=MaterialTheme.typography.bodySmall)
+   val pageNotes=pdfMarks.filter { it.page==currentPage && it.type=="Text" }
+   if(pageNotes.isNotEmpty()) Card(Modifier.fillMaxWidth().padding(top=8.dp)) { Column(Modifier.padding(10.dp)) { Text("Text notes on this page",style=MaterialTheme.typography.labelLarge);pageNotes.forEach { note -> Text("• ${note.text}",style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(top=4.dp)) } } }
   }
   if(totalPages>0 && !isImage && !continuousView) {
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
