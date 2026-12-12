@@ -3,6 +3,10 @@ package com.scanpro.app.ui.screens
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Paint
+import android.graphics.Path as NativePath
+import android.graphics.pdf.PdfDocument
+import android.graphics.Color as NativeColor
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.widget.ImageView
@@ -30,6 +34,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -152,6 +162,8 @@ fun QrScannerScreen(onBack: () -> Unit, onResult: (String) -> Unit) {
  }
 }
 
+private data class PdfMark(val page:Int,val type:String,val points:List<Pair<Float,Float>> = emptyList(),val text:String = "",val x:Float = 0f,val y:Float = 0f)
+
 @Composable
 fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, language:String = "English") {
  val context=LocalContext.current
@@ -165,6 +177,11 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
  var continuousView by remember(path) { mutableStateOf(true) }
  var totalPages by remember(path) { mutableIntStateOf(0) }
  var pageJump by remember(path) { mutableStateOf("") }
+ var markupMode by remember(path) { mutableStateOf("Off") }
+ var pdfMarks by remember(path) { mutableStateOf(listOf<PdfMark>()) }
+ var drawingPoints by remember(path,currentPage) { mutableStateOf(listOf<Pair<Float,Float>>()) }
+ var textAnchor by remember(path,currentPage) { mutableStateOf<Pair<Float,Float>?>(null) }
+ var markText by remember { mutableStateOf("") }
  DisposableEffect(previewBitmap) { onDispose { previewBitmap?.takeIf { !it.isRecycled }?.recycle() } }
  LaunchedEffect(path, currentPage) {
   val rendered = withContext(Dispatchers.IO) {
@@ -197,6 +214,19 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
  }
  var busy by remember(path) { mutableStateOf(false) }
  var error by remember(path) { mutableStateOf<String?>(null) }
+ val annotatedPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+  if(uri!=null) scope.launch {
+   busy=true;error=null
+   try {
+    withContext(Dispatchers.IO) {
+     val output=context.contentResolver.openOutputStream(uri) ?: throw IllegalStateException("Could not open output PDF.")
+     output.use { exportPdfWithMarks(path,it,pdfMarks) }
+    }
+    error="Annotated PDF saved. The original is unchanged."
+   } catch(e:Exception) { error=e.localizedMessage ?: "Could not export PDF." }
+   finally { busy=false }
+  }
+ }
  Column(Modifier.fillMaxSize().padding(20.dp)) {
   Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,null)}; Text(File(path).name,style=MaterialTheme.typography.titleMedium)}
   Spacer(Modifier.height(20.dp))
@@ -210,16 +240,35 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
   }
   if(continuousView && !isImage && totalPages>0) ContinuousPdfPages(path,totalPages)
   else previewBitmap?.let { bitmap ->
-   Image(bitmap.asImageBitmap(),contentDescription="Document page",modifier=Modifier.fillMaxWidth().heightIn(max=360.dp).pointerInput(path,currentPage) {
-    detectTransformGestures { _,pan,zoom,_ ->
-     imageScale=(imageScale*zoom).coerceIn(1f,5f)
-     imageOffsetX=if(imageScale==1f) 0f else imageOffsetX+pan.x
-     imageOffsetY=if(imageScale==1f) 0f else imageOffsetY+pan.y
+   Box(Modifier.fillMaxWidth().heightIn(max=360.dp)) {
+    Image(bitmap.asImageBitmap(),contentDescription="Document page",modifier=Modifier.fillMaxWidth().heightIn(max=360.dp).pointerInput(path,currentPage,markupMode) {
+     if(markupMode=="Off") detectTransformGestures { _,pan,zoom,_ -> imageScale=(imageScale*zoom).coerceIn(1f,5f);imageOffsetX=if(imageScale==1f) 0f else imageOffsetX+pan.x;imageOffsetY=if(imageScale==1f) 0f else imageOffsetY+pan.y }
+    }.graphicsLayer { scaleX=imageScale;scaleY=imageScale;translationX=imageOffsetX;translationY=imageOffsetY })
+    Canvas(Modifier.fillMaxWidth().heightIn(max=360.dp).pointerInput(markupMode,currentPage) {
+     if(markupMode=="Pen" || markupMode=="Highlight") detectDragGestures(onDragStart={p->drawingPoints=listOf((p.x/size.width).coerceIn(0f,1f) to (p.y/size.height).coerceIn(0f,1f))},onDragEnd={if(drawingPoints.isNotEmpty()) pdfMarks=pdfMarks+PdfMark(currentPage,markupMode,drawingPoints);drawingPoints=emptyList()}) { change,_->change.consume();drawingPoints=drawingPoints+((change.position.x/size.width).coerceIn(0f,1f) to (change.position.y/size.height).coerceIn(0f,1f)) }
+     else if(markupMode=="Text") detectTapGestures { p->textAnchor=(p.x/size.width).coerceIn(0f,1f) to (p.y/size.height).coerceIn(0f,1f);markText="" }
+    }) {
+     (pdfMarks.filter { it.page==currentPage } + if(drawingPoints.isNotEmpty()) listOf(PdfMark(currentPage,markupMode,drawingPoints)) else emptyList()).forEach { mark ->
+      if(mark.type!="Text" && mark.points.size>1) {
+       val line=Path().apply { moveTo(mark.points.first().first*size.width,mark.points.first().second*size.height);mark.points.drop(1).forEach { lineTo(it.first*size.width,it.second*size.height) } }
+       drawPath(line,if(mark.type=="Highlight") androidx.compose.ui.graphics.Color.Yellow.copy(alpha=.45f) else androidx.compose.ui.graphics.Color.Black,style=Stroke(width=if(mark.type=="Highlight") 22f else 5f,cap=StrokeCap.Round))
+      }
+     }
     }
-   }.graphicsLayer { scaleX=imageScale;scaleY=imageScale;translationX=imageOffsetX;translationY=imageOffsetY })
+   }
    TextButton(onClick={imageScale=1f;imageOffsetX=0f;imageOffsetY=0f}) { Text("Reset zoom") }
   }
   TextButton(onClick={pageExportLauncher.launch(File(path).nameWithoutExtension+"_page_${currentPage+1}.jpg")},enabled=previewBitmap!=null) { Icon(Icons.Default.Image,null);Text("Save page as JPEG") }
+  if(!isImage) {
+   Text("PDF markup · page ${currentPage+1}",style=MaterialTheme.typography.titleSmall)
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) { listOf("Off","Pen","Highlight","Text").forEach { mode -> FilterChip(selected=markupMode==mode,onClick={markupMode=mode},label={Text(mode)}) } }
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+    TextButton(onClick={pdfMarks=pdfMarks.dropLast(1)}) { Text("Undo") }
+    TextButton(onClick={pdfMarks=pdfMarks.filterNot { it.page==currentPage }}) { Text("Clear page") }
+    Button(enabled=pdfMarks.isNotEmpty()&&!busy,onClick={annotatedPdfLauncher.launch(File(path).nameWithoutExtension+"_annotated.pdf")}) { Text("Export annotated PDF") }
+   }
+   Text("Select Pen or Highlight and draw over the page. Select Text and tap to position a note.",style=MaterialTheme.typography.bodySmall)
+  }
   if(totalPages>0 && !isImage && !continuousView) {
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
     TextButton(enabled=currentPage>0,onClick={currentPage--}) { Icon(Icons.Default.ChevronLeft,null);Text("Previous") }
@@ -245,6 +294,9 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
   },modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.TextFields,null);Spacer(Modifier.width(8.dp));Text(if(busy)"Recognizing text…" else if(isImage) "Extract text from image (OCR)" else "Extract text (OCR)")}
   if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
   error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(top=8.dp)) }
+  textAnchor?.let { point ->
+   AlertDialog(onDismissRequest={textAnchor=null},title={Text("Add text note")},text={OutlinedTextField(value=markText,onValueChange={markText=it},label={Text("Note")})},confirmButton={TextButton(onClick={if(markText.isNotBlank()) pdfMarks=pdfMarks+PdfMark(currentPage,"Text",text=markText,x=point.first,y=point.second);textAnchor=null}) { Text("Add") }},dismissButton={TextButton(onClick={textAnchor=null}) { Text("Cancel") }})
+  }
   extracted?.let { result ->
    Text("Recognized text",style=MaterialTheme.typography.titleLarge,modifier=Modifier.padding(top=16.dp))
    OutlinedTextField(value=ocrSearch,onValueChange={ocrSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Find in recognized text")},leadingIcon={Icon(Icons.Default.Search,null)})
@@ -259,6 +311,40 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
  }
 }
 
+private fun exportPdfWithMarks(sourcePath:String,output:java.io.OutputStream,marks:List<PdfMark>) {
+ val source=File(sourcePath)
+ check(source.exists() && source.extension.equals("pdf",true)) { "Only PDF files can be annotated." }
+ val document=PdfDocument()
+ try {
+  ParcelFileDescriptor.open(source,ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+   PdfRenderer(descriptor).use { renderer ->
+    for(index in 0 until renderer.pageCount) renderer.openPage(index).use { page ->
+     val width=(page.width*2).coerceAtLeast(1);val height=(page.height*2).coerceAtLeast(1)
+     val bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+     try {
+      page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+      val info=PdfDocument.PageInfo.Builder(width,height,index+1).create()
+      val outputPage=document.startPage(info);val canvas=outputPage.canvas
+      canvas.drawBitmap(bitmap,0f,0f,null)
+      marks.filter { it.page==index }.forEach { mark ->
+       if(mark.type=="Text") {
+        val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=NativeColor.BLACK;textSize=42f }
+        canvas.drawText(mark.text,mark.x*width,mark.y*height,paint)
+       } else if(mark.points.isNotEmpty()) {
+        val path=NativePath();path.moveTo(mark.points.first().first*width,mark.points.first().second*height)
+        mark.points.drop(1).forEach { path.lineTo(it.first*width,it.second*height) }
+        val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { style=Paint.Style.STROKE;strokeCap=Paint.Cap.ROUND;strokeJoin=Paint.Join.ROUND;color=if(mark.type=="Highlight") NativeColor.argb(105,255,220,0) else NativeColor.BLACK;strokeWidth=if(mark.type=="Highlight") 48f else 9f }
+        canvas.drawPath(path,paint)
+       }
+      }
+      document.finishPage(outputPage)
+     } finally { bitmap.recycle() }
+    }
+   }
+  }
+  document.writeTo(output)
+ } finally { document.close() }
+}
 @Composable
 private fun ContinuousPdfPages(path:String,pageCount:Int) {
  LazyColumn(
