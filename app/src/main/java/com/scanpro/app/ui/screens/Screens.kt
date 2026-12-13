@@ -325,12 +325,27 @@ fun PdfViewerScreen(path: String, onBack: () -> Unit, onShare: () -> Unit, langu
    finally { busy=false }
   }
  }
- Column(Modifier.fillMaxSize().padding(20.dp)) {
-  Row(verticalAlignment=Alignment.CenterVertically){IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,null)}; Text(File(path).name,style=MaterialTheme.typography.titleMedium)}
-  Spacer(Modifier.height(20.dp))
-  Icon(if(isImage) Icons.Default.Image else Icons.Default.PictureAsPdf,null,Modifier.size(64.dp),tint=MaterialTheme.colorScheme.primary)
-  Text(if(isImage) "Scanned image" else "PDF document",style=MaterialTheme.typography.headlineSmall)
-  Text("${File(path).length()/1024} KB · ${File(path).absolutePath}",color=MaterialTheme.colorScheme.onSurfaceVariant)
+ Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+   IconButton(onClick=onBack){Icon(Icons.Default.ArrowBack,null)}
+   Column(Modifier.weight(1f)) {
+    Text("DOCUMENT VIEWER",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
+    Text(File(path).name,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=1)
+   }
+   IconButton(onClick=onShare){Icon(Icons.Default.Share,"Share document")}
+  }
+  Card(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.extraLarge,colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant)) {
+   Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
+    Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.primaryContainer) {
+     Icon(if(isImage) Icons.Default.Image else Icons.Default.PictureAsPdf,null,Modifier.padding(14.dp).size(30.dp),tint=MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+    Spacer(Modifier.width(14.dp))
+    Column(Modifier.weight(1f)) {
+     Text(if(isImage) "Scanned image" else "PDF document",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+     Text("${File(path).length()/1024} KB · ${if(isImage) "Image file" else if(totalPages>0) "$totalPages pages" else "Loading pages"}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+   }
+  }
   if(previewBitmap==null) Text(if(File(path).exists()) "Preview unavailable. The file may be damaged or unsupported." else "File not found. It may have been moved or deleted.",color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(vertical=12.dp))
   if(!isImage && totalPages>0) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
    TextButton(enabled=!continuousView,onClick={continuousView=true}) { Text("Continuous") }
