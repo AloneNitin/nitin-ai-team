@@ -3,6 +3,7 @@ package com.scanpro.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.graphics.BitmapFactory
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -50,14 +51,36 @@ class MainActivity:ComponentActivity(){
       withContext(Dispatchers.IO) {
        val mime=contentResolver.getType(uri).orEmpty()
        val extension=when(mime) { "application/pdf"->"pdf";"image/png"->"png";"image/jpeg"->"jpg";else->error("Unsupported file type: "+mime) }
-       val target=File(filesDir,"Imported_"+System.currentTimeMillis()+"_"+(uri.lastPathSegment?.hashCode()?.toUInt()?.toString(16) ?: "file")+"."+extension)
+       val target=File.createTempFile("Imported_", ".$extension", filesDir)
        try {
-        contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } } ?: error("Could not open selected file.")
+        contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } } ?: error("Could not open selected file.")
         check(target.exists() && target.length()>0) { "The selected file was empty." }
-        val pages=if(extension=="pdf") ParcelFileDescriptor.open(target,ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> PdfRenderer(fd).use { it.pageCount } } else 1
-        check(pages>0) { "The selected PDF has no pages." }
+        val signature=ByteArray(8)
+        val signatureBytes=target.inputStream().use { it.read(signature) }
+        val valid=when(extension) {
+         "pdf" -> {
+          val header=target.inputStream().use { input -> val bytes=ByteArray(1024); val count=input.read(bytes); if(count<=0) "" else String(bytes,0,count,Charsets.ISO_8859_1) }
+          header.contains("%PDF-")
+         }
+         "jpg" -> signatureBytes>=3 && signature[0].toInt() and 0xff==0xff && signature[1].toInt() and 0xff==0xd8 && signature[2].toInt() and 0xff==0xff
+         "png" -> signatureBytes>=8 && signature.contentEquals(byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a))
+         else -> false
+        }
+        check(valid) { "The file contents do not match its $extension type." }
+        val pages=if(extension=="pdf") ParcelFileDescriptor.open(target,ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+         PdfRenderer(fd).use { renderer ->
+          check(renderer.pageCount>0) { "The selected PDF has no pages." }
+          renderer.openPage(0).use { page -> check(page.width>0 && page.height>0) { "The first PDF page is invalid." } }
+          renderer.pageCount
+         }
+        } else {
+         val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+         BitmapFactory.decodeFile(target.absolutePath,bounds)
+         check(bounds.outWidth>0 && bounds.outHeight>0 && bounds.outWidth<=50000 && bounds.outHeight<=50000 && bounds.outWidth.toLong()*bounds.outHeight.toLong()<=200_000_000L) { "The selected image is invalid or too large to safely import." }
+         1
+        }
         ScanEntity(title=target.nameWithoutExtension,filePath=target.absolutePath,pageCount=pages,sizeBytes=target.length())
-       } catch(error:Throwable) { target.delete();throw error }
+       } catch(error:Exception) { target.delete();throw error }
       }
      }.onSuccess { dao.insert(it) }.onFailure { alert=it.localizedMessage ?: "Unable to import one of the selected files." }
     }
