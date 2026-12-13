@@ -47,6 +47,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -509,71 +511,101 @@ fun FilesScreen(scans: List<ScanEntity>, onImport:()->Unit, onOpen:(String)->Uni
    "Images" -> item.filePath.endsWith(".jpg",true) || item.filePath.endsWith(".jpeg",true) || item.filePath.endsWith(".png",true)
    else -> true
   }
- }.let{when(sort){"Name"->it.sortedBy{f->f.title.lowercase()};"Largest"->it.sortedByDescending{f->f.sizeBytes};"Smallest"->it.sortedBy{f->f.sizeBytes};"Oldest"->it.sortedBy{f->f.createdAt};else->it.sortedByDescending{f->f.createdAt}}}
- Column(Modifier.fillMaxSize().padding(16.dp)) {
-  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-   Column {
-    Text("Your files",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-    Text("${scans.size} documents · ${scans.sumOf { it.sizeBytes }/1024} KB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+ }.let { when(sort) {
+  "Name" -> it.sortedBy { f->f.title.lowercase() }
+  "Largest" -> it.sortedByDescending { f->f.sizeBytes }
+  "Smallest" -> it.sortedBy { f->f.sizeBytes }
+  "Oldest" -> it.sortedBy { f->f.createdAt }
+  else -> it.sortedByDescending { f->f.createdAt }
+ } }
+ Column(Modifier.fillMaxSize().padding(horizontal=16.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+   Column(Modifier.weight(1f)) {
+    Text("Your library",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+    Text("\${scans.size} documents · \${scans.sumOf { it.sizeBytes }/1024} KB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
    }
    FilledTonalButton(onClick=onImport) { Icon(Icons.Default.FileOpen,null);Spacer(Modifier.width(6.dp));Text("Import") }
   }
-  OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search files")},leadingIcon={Icon(Icons.Default.Search,null)},singleLine=true)
-  if(selectedIds.isNotEmpty()) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-   Text("${selectedIds.size} selected",style=MaterialTheme.typography.titleSmall)
-   TextButton(onClick={selectedIds=if(selectedIds.size==visible.size) emptySet() else visible.map { it.id }.toSet()}) { Text(if(selectedIds.size==visible.size) "Clear" else "Select all") }
-   TextButton(onClick={onShareMany(scans.filter { it.id in selectedIds });selectedIds=emptySet()}) { Icon(Icons.Default.Share,null);Text("Share") }
-   Button(onClick={onDeleteMany(scans.filter { it.id in selectedIds });selectedIds=emptySet()},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error)) { Icon(Icons.Default.Delete,null);Text("Delete") }
+  OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search documents")},leadingIcon={Icon(Icons.Default.Search,null)},trailingIcon={if(query.isNotEmpty()) IconButton(onClick={query=""}){Icon(Icons.Default.Close,"Clear search")}},singleLine=true,shape=MaterialTheme.shapes.large)
+  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+   listOf("All","PDF","Images").forEach { value -> FilterChip(selected=typeFilter==value,onClick={typeFilter=value},label={Text(value)}) }
+   Spacer(Modifier.weight(1f))
+   IconButton(onClick={grid=!grid}) { Icon(if(grid) Icons.Default.ViewList else Icons.Default.GridView,if(grid) "List view" else "Grid view") }
   }
-  Row(verticalAlignment=Alignment.CenterVertically) {
-   listOf("All","PDF","Images").forEach { value -> FilterChip(selected=typeFilter==value,onClick={typeFilter=value},label={Text(value)},modifier=Modifier.padding(end=6.dp)) }
+  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
+   Text("Sort",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   listOf("Newest","Oldest","Name","Largest","Smallest").forEach { value -> FilterChip(selected=sort==value,onClick={sort=value},label={Text(value)}) }
   }
-  Row(verticalAlignment=Alignment.CenterVertically) {
-   Text("Sort");Spacer(Modifier.width(6.dp))
-   listOf("Newest","Oldest","Name","Largest","Smallest").forEach { value -> FilterChip(selected=sort==value,onClick={sort=value},label={Text(value)},modifier=Modifier.padding(end=4.dp)) }
-  }
-  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
-   FilterChip(selected=!grid,onClick={grid=false},label={Text("List")})
-   Spacer(Modifier.width(8.dp))
-   FilterChip(selected=grid,onClick={grid=true},label={Text("Grid")})
+  if(selectedIds.isNotEmpty()) {
+   Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer),shape=MaterialTheme.shapes.large) {
+    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+     Text("\${selectedIds.size} selected",modifier=Modifier.weight(1f),fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.onSecondaryContainer)
+     TextButton(onClick={selectedIds=if(selectedIds.size==visible.size) emptySet() else visible.map { it.id }.toSet()}) { Text(if(selectedIds.size==visible.size) "Clear" else "All") }
+     IconButton(onClick={onShareMany(scans.filter { it.id in selectedIds });selectedIds=emptySet()}) { Icon(Icons.Default.Share,"Share selected") }
+     IconButton(onClick={onDeleteMany(scans.filter { it.id in selectedIds });selectedIds=emptySet()}) { Icon(Icons.Default.Delete,"Delete selected",tint=MaterialTheme.colorScheme.error) }
+    }
+   }
   }
   if(visible.isEmpty()) {
-   Text(if(query.isBlank()) "No scans yet. Your documents will appear here." else "No matching files.",modifier=Modifier.padding(24.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+   Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+    Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
+     Icon(if(query.isBlank()) Icons.Default.FolderOpen else Icons.Default.SearchOff,null,Modifier.size(48.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+     Text(if(query.isBlank() && scans.isEmpty()) "Your library is empty" else "No matching documents",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+     Text(if(query.isBlank() && scans.isEmpty()) "Scan a document or import a file to get started." else "Try another search or filter.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+     if(scans.isEmpty()) FilledTonalButton(onClick=onImport){Text("Import a document")}
+    }
+   }
   } else if(grid) {
-   LazyVerticalGrid(columns=GridCells.Fixed(2),verticalArrangement=Arrangement.spacedBy(8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+   LazyVerticalGrid(columns=GridCells.Fixed(2),modifier=Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=12.dp)) {
     gridItems(visible,key={it.id}) { item ->
-     Card(Modifier.fillMaxWidth()) {
-      Column(Modifier.padding(10.dp)) {
-       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.End) { Checkbox(checked=item.id in selectedIds,onCheckedChange={checked->selectedIds=if(checked) selectedIds+item.id else selectedIds-item.id}) }
-       FileThumbnail(item.filePath,Modifier.fillMaxWidth().height(112.dp))
-       Text(item.title,style=MaterialTheme.typography.titleSmall,maxLines=2,minLines=2)
-       if(!File(item.filePath).exists()) Text("File missing",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.labelSmall)
-       Text("${item.sizeBytes/1024} KB",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-       TextButton(onClick={onOpen(item.filePath)}) { Text("Open") }
-       Row(horizontalArrangement=Arrangement.spacedBy(0.dp)) {
-        IconButton(onClick={onShare(item)}) { Icon(Icons.Default.Share,"Share") }
-        IconButton(onClick={onDuplicate(item)}) { Icon(Icons.Default.ContentCopy,"Duplicate") }
-        IconButton(onClick={onRename(item)}) { Icon(Icons.Default.Edit,"Rename") }
-        IconButton(onClick={onDelete(item)}) { Icon(Icons.Default.Delete,"Delete") }
+     Card(shape=MaterialTheme.shapes.large,colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
+      Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+       Box(Modifier.fillMaxWidth()) {
+        FileThumbnail(item.filePath,Modifier.fillMaxWidth().height(126.dp))
+        Checkbox(checked=item.id in selectedIds,onCheckedChange={checked->selectedIds=if(checked) selectedIds+item.id else selectedIds-item.id},modifier=Modifier.align(Alignment.TopEnd))
+       }
+       Text(item.title,style=MaterialTheme.typography.titleSmall,maxLines=1,fontWeight=FontWeight.SemiBold)
+       Text("\${item.pageCount} pages · \${item.sizeBytes/1024} KB",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+        TextButton(onClick={onOpen(item.filePath)}) { Text("Open") }
+        var menu by remember(item.id) { mutableStateOf(false) }
+        Box {
+         IconButton(onClick={menu=true}) { Icon(Icons.Default.MoreVert,"More actions") }
+         DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+          DropdownMenuItem(text={Text("Share")},leadingIcon={Icon(Icons.Default.Share,null)},onClick={menu=false;onShare(item)})
+          DropdownMenuItem(text={Text("Duplicate")},leadingIcon={Icon(Icons.Default.ContentCopy,null)},onClick={menu=false;onDuplicate(item)})
+          DropdownMenuItem(text={Text("Rename")},leadingIcon={Icon(Icons.Default.Edit,null)},onClick={menu=false;onRename(item)})
+          DropdownMenuItem(text={Text("Delete")},leadingIcon={Icon(Icons.Default.Delete,null)},onClick={menu=false;onDelete(item)})
+         }
+        }
        }
       }
      }
     }
    }
   } else {
-   LazyColumn {
+   LazyColumn(modifier=Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=12.dp)) {
     items(visible,key={it.id}) { item ->
-     Card(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
-      Column {
-       Row(verticalAlignment=Alignment.CenterVertically) {
-        Checkbox(checked=item.id in selectedIds,onCheckedChange={checked->selectedIds=if(checked) selectedIds+item.id else selectedIds-item.id})
-        ListItem(headlineContent={Text(item.title)},supportingContent={Text("${item.pageCount} pages · ${item.sizeBytes/1024} KB" + if(File(item.filePath).exists()) "" else " · File missing",color=if(File(item.filePath).exists()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)},leadingContent={Icon(if(item.filePath.endsWith(".pdf",true)) Icons.Default.PictureAsPdf else Icons.Default.Image,null)},modifier=Modifier.weight(1f).clickable{onOpen(item.filePath)})
+     Card(shape=MaterialTheme.shapes.large,colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
+      Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+       Checkbox(checked=item.id in selectedIds,onCheckedChange={checked->selectedIds=if(checked) selectedIds+item.id else selectedIds-item.id})
+       Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.secondaryContainer) {
+        Icon(if(item.filePath.endsWith(".pdf",true)) Icons.Default.PictureAsPdf else Icons.Default.Image,null,Modifier.padding(12.dp).size(26.dp),tint=MaterialTheme.colorScheme.onSecondaryContainer)
        }
-       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
-        TextButton(onClick={onShare(item)}){Text("Share")}
-        TextButton(onClick={onDuplicate(item)}){Text("Duplicate")}
-        TextButton(onClick={onRename(item)}){Text("Rename")}
-        TextButton(onClick={onDelete(item)}){Text("Delete")}
+       Column(Modifier.weight(1f).clickable{onOpen(item.filePath)}.padding(horizontal=10.dp,vertical=8.dp)) {
+        Text(item.title,maxLines=1,fontWeight=FontWeight.SemiBold)
+        Text("\${item.pageCount} pages · \${item.sizeBytes/1024} KB"+if(File(item.filePath).exists()) "" else " · Missing",style=MaterialTheme.typography.bodySmall,color=if(File(item.filePath).exists()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,maxLines=1)
+       }
+       var menu by remember(item.id) { mutableStateOf(false) }
+       Box {
+        IconButton(onClick={menu=true}) { Icon(Icons.Default.MoreVert,"More actions") }
+        DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+         DropdownMenuItem(text={Text("Open")},leadingIcon={Icon(Icons.Default.OpenInNew,null)},onClick={menu=false;onOpen(item.filePath)})
+         DropdownMenuItem(text={Text("Share")},leadingIcon={Icon(Icons.Default.Share,null)},onClick={menu=false;onShare(item)})
+         DropdownMenuItem(text={Text("Duplicate")},leadingIcon={Icon(Icons.Default.ContentCopy,null)},onClick={menu=false;onDuplicate(item)})
+         DropdownMenuItem(text={Text("Rename")},leadingIcon={Icon(Icons.Default.Edit,null)},onClick={menu=false;onRename(item)})
+         DropdownMenuItem(text={Text("Delete")},leadingIcon={Icon(Icons.Default.Delete,null)},onClick={menu=false;onDelete(item)})
+        }
        }
       }
      }
